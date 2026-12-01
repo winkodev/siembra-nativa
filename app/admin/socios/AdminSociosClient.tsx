@@ -7,14 +7,14 @@ import {
   UserCheck, UserX, Store, X, ChevronRight, ExternalLink,
   Loader2, AlertCircle, Clock, Search, Users,
   ShoppingBag, Leaf, Scale, CalendarDays, Plus, Trash2, NotebookPen,
-  UserPlus, Mail, KeyRound, Copy, Check, Shield, ScrollText, Sparkles, Gift, Pencil, BookCheck, BookX,
+  UserPlus, Mail, KeyRound, Copy, Check, Shield, ScrollText, Sparkles, Gift, Pencil, BookCheck, BookX, MapPinOff, Truck,
 } from 'lucide-react';
-import type { Profile, FichaSocio, TipoNotaSocio, RolUsuario } from '@/lib/types/database';
+import type { Profile, FichaSocio, TipoNotaSocio, RolUsuario, FranjaHoraria } from '@/lib/types/database';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useBloquearScroll } from '@/lib/hooks/useBloquearScroll';
 import { CuponesSocio } from '@/components/admin/CuponesSocio';
 import { CuponMasivoModal } from '@/components/admin/CuponMasivoModal';
-import { cn, formatFecha, formatGramos, estadoEfectivoReprocann } from '@/lib/utils';
+import { cn, formatFecha, formatGramos, estadoEfectivoReprocann, formatFranja } from '@/lib/utils';
 import {
   toggleEstadoSocio,
   aprobarReprocann,
@@ -27,6 +27,7 @@ import {
   leerVencimientoCertificado,
   habilitarCompraManual,
   marcarLibroActas,
+  guardarFranjasSocio,
 } from '@/app/actions/socios';
 import { crearUsuario, cambiarPasswordAdmin, regenerarPasswordTemporal, cambiarRolUsuario, eliminarUsuario, editarCuentaUsuario, type ModoAlta } from '@/app/actions/usuarios';
 
@@ -40,7 +41,15 @@ const TIPO_NOTA: Record<TipoNotaSocio, { label: string; color: string }> = {
   pago:            { label: 'Pago',            color: 'text-club-dorado bg-club-dorado/10 border-club-dorado/30' },
 };
 
-interface Props { socios: Profile[]; superadmin?: boolean }
+interface Props {
+  socios: Profile[];
+  superadmin?: boolean;
+  franjas: FranjaHoraria[];                 // franjas de entrega activas
+  franjasSocio: Record<string, string[]>;   // habilitadas por socio (sin entrada = todas)
+}
+
+// Dirección validada con el autocompletado (tiene coordenadas para Google Maps)
+const ubicacionValidada = (s: Profile) => Boolean(s.direccion_validada_at && s.latitud && s.longitud);
 
 const REPROCANN_LABEL: Record<string, { label: string; color: string }> = {
   pendiente:  { label: 'Pendiente',  color: 'text-yellow-400 bg-yellow-400/10 border-yellow-400/30' },
@@ -77,11 +86,30 @@ function SocioDrawer({
   socio: initial,
   onClose,
   superadmin = false,
+  franjas,
+  franjasIniciales,
+  onFranjas,
 }: {
   socio: Profile;
   onClose: (updated?: Profile, eliminado?: boolean) => void;
   superadmin?: boolean;   // habilita cambiar rol y eliminar
+  franjas: FranjaHoraria[];
+  franjasIniciales: string[];
+  onFranjas: (ids: string[]) => void;
 }) {
+  // Franjas de entrega habilitadas (ninguna marcada = todas)
+  const [franjasSel, setFranjasSel] = useState<string[]>(franjasIniciales);
+  const [franjasMsg, setFranjasMsg] = useState<string | null>(null);
+  const [guardandoFranjas, setGuardandoFranjas] = useState(false);
+  const franjasCambiaron = [...franjasSel].sort().join() !== [...franjasIniciales].sort().join();
+  async function handleGuardarFranjas() {
+    setGuardandoFranjas(true); setFranjasMsg(null);
+    const res = await guardarFranjasSocio(initial.id, franjasSel);
+    setGuardandoFranjas(false);
+    if (!res.ok) { setFranjasMsg(res.error); return; }
+    onFranjas(franjasSel);
+    setFranjasMsg('Guardado');
+  }
   const [socio, setSocio] = useState<Profile>(initial);
   const [confirmEliminar, setConfirmEliminar] = useState(false);
   // Con el panel abierto, la lista de fondo no scrollea (una sola barra)
@@ -603,6 +631,34 @@ function SocioDrawer({
             </div>
           </section>
 
+          {/* Franjas de entrega habilitadas según la zona del socio */}
+          {socio.rol === 'socio' && franjas.length > 0 && (
+            <section className="space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
+                <Truck className="w-3.5 h-3.5" /> Franjas de entrega
+              </p>
+              <div className="rounded-xl bg-white/5 p-3 space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  {franjasSel.length === 0 ? 'Sin marcar ninguna: puede elegir todas.' : 'Solo puede pedir en las marcadas.'}
+                </p>
+                {franjas.map(f => (
+                  <label key={f.id} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                    <input type="checkbox" checked={franjasSel.includes(f.id)}
+                      onChange={() => { setFranjasMsg(null); setFranjasSel(v => v.includes(f.id) ? v.filter(x => x !== f.id) : [...v, f.id]); }} />
+                    {formatFranja(f)}
+                  </label>
+                ))}
+                <div className="flex items-center gap-3 pt-1">
+                  <button onClick={handleGuardarFranjas} disabled={!franjasCambiaron || guardandoFranjas}
+                    className="px-3 py-1.5 text-xs rounded-lg bg-club-dorado/15 border border-club-dorado/30 text-club-dorado font-semibold hover:bg-club-dorado/25 disabled:opacity-40 flex items-center gap-1.5">
+                    {guardandoFranjas && <Loader2 className="w-3 h-3 animate-spin" />} Guardar franjas
+                  </button>
+                  {franjasMsg && <span className={cn('text-xs', franjasMsg === 'Guardado' ? 'text-green-400' : 'text-red-400')}>{franjasMsg}</span>}
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Contraseña: regenerar temporal (todas las cuentas) y cambio manual (solo admin) */}
           <section className="space-y-2">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
@@ -850,7 +906,8 @@ function SocioDrawer({
 // ------------------------------------------------------------------
 // Página principal
 // ------------------------------------------------------------------
-export function AdminSociosClient({ socios: initialSocios, superadmin = false }: Props) {
+export function AdminSociosClient({ socios: initialSocios, superadmin = false, franjas, franjasSocio: franjasIniciales }: Props) {
+  const [franjasSocio, setFranjasSocio] = useState(franjasIniciales);
   const [socios, setSocios] = useState<Profile[]>(initialSocios);
   const [selected, setSelected] = useState<Profile | null>(null);
   const [search, setSearch] = useState('');
@@ -994,6 +1051,10 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false }:
                         <Badge text={rep.label} color={rep.color} />
                         <Badge text={est.label} color={est.color} />
                       </span>
+                      {/* Ubicación validada en Google Maps */}
+                      <span title={ubicacionValidada(socio) ? 'Ubicación validada en Google Maps' : 'Ubicación sin validar'}>
+                        {ubicacionValidada(socio) ? <MapPin className="w-4 h-4 text-green-400" /> : <MapPinOff className="w-4 h-4 text-muted-foreground/50" />}
+                      </span>
                       {/* Libro de actas */}
                       <span title={socio.libro_actas ? 'Inscripto en el libro de actas' : 'No inscripto en el libro de actas'}>
                         {socio.libro_actas ? <BookCheck className="w-4 h-4 text-green-400" /> : <BookX className="w-4 h-4 text-muted-foreground/50" />}
@@ -1011,7 +1072,11 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false }:
       )}
 
       {/* key por socio: evita que estado sensible (contraseña generada) persista al cambiar de socio */}
-      {selected && <SocioDrawer key={selected.id} socio={selected} onClose={handleClose} superadmin={superadmin} />}
+      {selected && (
+        <SocioDrawer key={selected.id} socio={selected} onClose={handleClose} superadmin={superadmin}
+          franjas={franjas} franjasIniciales={franjasSocio[selected.id] ?? []}
+          onFranjas={ids => setFranjasSocio(m => ({ ...m, [selected.id]: ids }))} />
+      )}
       {modalCrear && <CrearUsuarioModal onClose={() => setModalCrear(false)} />}
       {modalCupon && <CuponMasivoModal onClose={() => setModalCupon(false)} />}
     </div>

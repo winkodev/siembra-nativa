@@ -36,6 +36,8 @@ export default function NuevoPedidoPage() {
   // Datos del club: franjas activas, config de envío/comprobante y dirección del socio
   const [franjas, setFranjas]   = useState<FranjaHoraria[]>([]);
   const [franjaId, setFranjaId] = useState<string | null>(null);
+  // Franjas habilitadas para este socio por su zona (vacío = todas)
+  const [permitidas, setPermitidas] = useState<string[]>([]);
   const [fechaEntrega, setFechaEntrega] = useState<string | null>(null);   // YYYY-MM-DD
   const [bloqueos, setBloqueos] = useState<{ fecha: string; franja_id: string | null }[]>([]);
   const [anticipacionHoras, setAnticipacionHoras] = useState(48);
@@ -62,6 +64,10 @@ export default function NuevoPedidoPage() {
 
     supabase.from('franjas_horarias').select('*').order('created_at')
       .then(({ data }) => setFranjas((data as FranjaHoraria[]) ?? []));
+
+    // La RLS devuelve solo las del socio
+    supabase.from('socio_franjas').select('franja_id')
+      .then(({ data }) => setPermitidas((data ?? []).map(r => r.franja_id)));
 
     // Días o franjas sin entregas (vacaciones, feriados): no se ofrecen
     supabase.from('fechas_bloqueadas').select('fecha, franja_id')
@@ -126,6 +132,8 @@ export default function NuevoPedidoPage() {
       const fecha = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       for (const f of franjas) {
         if (!f.activa || !(f.dias_semana ?? []).includes(d.getDay())) continue;
+        // Fuera de las franjas de su zona: no se ofrece
+        if (permitidas.length > 0 && !permitidas.includes(f.id)) continue;
         // Bloqueado por el club (vacaciones, feriado): no aparece
         if (estaBloqueada(bloqueos, fecha, f.id)) continue;
         const [h, m] = f.hora_desde.split(':').map(Number);
@@ -138,7 +146,7 @@ export default function NuevoPedidoPage() {
       }
     }
     return out;
-  }, [franjas, anticipacionHoras, bloqueos]);
+  }, [franjas, anticipacionHoras, bloqueos, permitidas]);
 
   const handleConfirmar = async () => {
     if (franjas.length > 0 && (!franjaId || !fechaEntrega)) { setError('Elegí el día y horario de entrega'); return; }

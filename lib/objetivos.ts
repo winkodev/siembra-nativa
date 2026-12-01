@@ -16,7 +16,7 @@ export interface Objetivos {
   aguinaldo: { total: number; detalle: { nombre: string; monto: number }[] };
   fijos: { total: number; detalle: { nombre: string; monto: number }[] };
   necesario: number;
-  real: number;
+  confirmado: number;   // pesos en las cuentas (sin los pedidos pendientes)
   // Con los pedidos pendientes: entra su plata y hay que reponer lo que se llevan
   pendientes: { pedidos: number; monto: number; reponer: number };
   // Dólares, aparte
@@ -99,7 +99,7 @@ export async function cargarObjetivos(supabase: SupabaseClient<Database>): Promi
     reposicion, dolar, reponer,
     sueldos: grupo(detSueldos), aguinaldo: grupo(detAguinaldo), fijos: grupo(detFijos),
     necesario: reponer + suma(detSueldos) + suma(detAguinaldo) + suma(detFijos),
-    real: disponible('ARS'),
+    confirmado: disponible('ARS'),
     pendientes: {
       pedidos: (pend ?? []).length,
       monto: (pend ?? []).reduce((a, p) => a + Number(p.monto_total ?? 0), 0),
@@ -109,12 +109,16 @@ export async function cargarObjetivos(supabase: SupabaseClient<Database>): Promi
   };
 }
 
-// Verde: alcanza con lo real. Amarillo: alcanza si se cobran los pendientes. Rojo: falta.
+// Real: lo confirmado más los pedidos pendientes (ya transferidos; salen solo si se cancelan).
+// Lo que se llevan esos pedidos también hay que reponerlo.
+// Verde: alcanza con lo real. Rojo: falta.
 export function resumenObjetivos(o: Objetivos) {
-  const faltaReal = Math.max(o.necesario - o.real, 0);
-  const faltaPotencial = Math.max(o.necesario + o.pendientes.reponer - (o.real + o.pendientes.monto), 0);
+  const real = o.confirmado + o.pendientes.monto;
+  const necesarioReal = o.necesario + o.pendientes.reponer;
+  const faltaReal = Math.max(necesarioReal - real, 0);
+  const faltaConfirmado = Math.max(o.necesario - o.confirmado, 0);
   // Los dólares no se convierten: si faltan, no alcanza
   const faltaUsd = Math.max(o.usd.necesario - o.usd.disponible, 0);
-  const color = faltaUsd > 0 ? 'rojo' as const : faltaReal === 0 ? 'verde' as const : faltaPotencial === 0 ? 'amarillo' as const : 'rojo' as const;
-  return { faltaReal, faltaPotencial, faltaUsd, color };
+  const color = faltaUsd > 0 || faltaReal > 0 ? 'rojo' as const : 'verde' as const;
+  return { real, necesarioReal, faltaReal, faltaConfirmado, faltaUsd, color };
 }

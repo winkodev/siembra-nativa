@@ -1,6 +1,7 @@
 import { createClient, getProfile } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 import { BalanceClient, type MovBalance } from './BalanceClient';
+import { blueDelDia, obtenerBlueHistorico, obtenerCotizaciones } from '@/lib/dolar';
 
 export const metadata = { title: 'Balance' };
 
@@ -25,20 +26,26 @@ export default async function BalancePage({ searchParams }: Props) {
   const desde = fechaOk(searchParams.desde) ? searchParams.desde! : iso(new Date(ahora.getFullYear(), 0, 1));
   const hasta = fechaOk(searchParams.hasta) ? searchParams.hasta! : iso(ahora);
 
-  const { data, error } = await createClient()
+  const [{ data, error }, historico, hoy] = await Promise.all([createClient()
     .from('tes_movimientos')
     .select('id, fecha, tipo, moneda, monto, concepto, categoria:tes_categorias(nombre)')
     .in('tipo', ['ingreso', 'egreso'])
     .gte('fecha', desde)
     .lte('fecha', hasta)
     .order('fecha', { ascending: false })
-    .limit(10000);
+    .limit(10000),
+    obtenerBlueHistorico(),
+    obtenerCotizaciones(),
+  ]);
+  // Dólares a pesos: blue del día del movimiento; si no hay dato, el blue de hoy
+  const blueHoy = hoy?.blue?.venta ?? null;
 
   const movimientos: MovBalance[] = ((data ?? []) as unknown as {
     id: string; fecha: string; tipo: 'ingreso' | 'egreso'; moneda: 'ARS' | 'USD'; monto: number; concepto: string; categoria: { nombre: string } | null;
   }[]).map(m => ({
     id: m.id, fecha: m.fecha, tipo: m.tipo, moneda: m.moneda, monto: Number(m.monto), concepto: m.concepto,
     categoria: m.categoria?.nombre ?? 'Sin categoría',
+    cotizacion: m.moneda === 'USD' ? (historico ? blueDelDia(historico, m.fecha) : null) ?? blueHoy : null,
   }));
 
   return (

@@ -18,6 +18,8 @@ export interface MovBalance {
   monto: number;
   concepto: string;
   categoria: string;
+  cotizacion: number | null;   // blue del día, para pasar dólares a pesos
+  original?: string;           // en la vista en pesos: el monto en dólares y su cotización
 }
 
 // Entró y salió con el verde y rojo de Finanzas. Categorías: colores validados sobre el fondo verde (#083D3A)
@@ -68,12 +70,20 @@ export function BalanceClient({ movimientos, desde: desdeInicial, hasta: hastaIn
   const [desde, setDesde] = useState(desdeInicial);
   const [hasta, setHasta] = useState(hastaInicial);
   const hayUsd = movimientos.some(m => m.moneda === 'USD');
-  const [moneda, setMoneda] = useState<Moneda>('ARS');
+  // Todo: pesos más dólares pasados a pesos. Por defecto, si hay movimientos en dólares.
+  const [vista, setVista] = useState<'TODO' | Moneda>(hayUsd ? 'TODO' : 'ARS');
+  const moneda: Moneda = vista === 'USD' ? 'USD' : 'ARS';
+  const sinCotizacion = vista === 'TODO' && movimientos.some(m => m.moneda === 'USD' && !m.cotizacion);
 
   const navegar = (d: string, h: string) => startTransition(() => router.push(`/admin/finanzas/balance?desde=${d}&hasta=${h}`));
 
   const b = useMemo(() => {
-    const movs = movimientos.filter(m => m.moneda === moneda);
+    const movs = vista === 'TODO'
+      ? movimientos.filter(m => m.moneda === 'ARS' || m.cotizacion).map(m => m.moneda === 'ARS' ? m : {
+          ...m, monto: m.monto * m.cotizacion!,
+          original: `US$ ${m.monto.toLocaleString('es-AR')} a ${formatPrecio(m.cotizacion!)}`,
+        })
+      : movimientos.filter(m => m.moneda === vista);
     const ingresos = movs.filter(m => m.tipo === 'ingreso');
     const egresos = movs.filter(m => m.tipo === 'egreso');
     const suma = (l: MovBalance[]) => l.reduce((a, m) => a + m.monto, 0);
@@ -99,7 +109,7 @@ export function BalanceClient({ movimientos, desde: desdeInicial, hasta: hastaIn
       ],
       series: [...conColor.map((c, i) => ({ nombre: c, color: SERIES[i] })), ...(hayOtros ? [{ nombre: 'Otros', color: OTROS }] : [])],
     };
-  }, [movimientos, moneda, desdeInicial, hastaInicial]);
+  }, [movimientos, vista, desdeInicial, hastaInicial]);
 
   const resultado = b.entro - b.salio;
   const colorDe = (nombre: string) => b.series.find(s => s.nombre === nombre)?.color ?? OTROS;
@@ -122,10 +132,10 @@ export function BalanceClient({ movimientos, desde: desdeInicial, hasta: hastaIn
         </div>
         {hayUsd && (
           <div className="flex gap-1 p-1 glass-card rounded-lg">
-            {(['ARS', 'USD'] as const).map(k => (
-              <button key={k} onClick={() => setMoneda(k)}
-                className={cn('px-3 py-1 rounded-md text-xs font-medium transition-all', moneda === k ? 'bg-club-dorado text-club-verde' : 'text-muted-foreground hover:text-foreground')}>
-                {k === 'ARS' ? 'Pesos' : 'Dólares'}
+            {([['TODO', 'Todo en pesos'], ['ARS', 'Solo pesos'], ['USD', 'Solo dólares']] as const).map(([k, label]) => (
+              <button key={k} onClick={() => setVista(k)}
+                className={cn('px-3 py-1 rounded-md text-xs font-medium transition-all', vista === k ? 'bg-club-dorado text-club-verde' : 'text-muted-foreground hover:text-foreground')}>
+                {label}
               </button>
             ))}
           </div>
@@ -197,6 +207,8 @@ export function BalanceClient({ movimientos, desde: desdeInicial, hasta: hastaIn
           </div>
           <p className="text-muted-foreground text-[11px]">
             Sale de los movimientos de Tesorería. No cuentan transferencias entre cuentas, compra o venta de dólares ni saldos iniciales.
+            {vista === 'TODO' && ' En "Todo en pesos", cada movimiento en dólares se pasa a pesos al dólar blue de su día.'}
+            {sinCotizacion && ' Hay movimientos en dólares sin cotización disponible: no se incluyen.'}
           </p>
         </>
       )}
@@ -296,7 +308,7 @@ function Composicion({ titulo, moneda, total, categorias, colorDe }: {
                     {c.movimientos.map(m => (
                       <p key={m.id} className="flex gap-3 text-xs text-muted-foreground">
                         <span className="tabular-nums shrink-0">{formatFecha(m.fecha, 'dd/MM')}</span>
-                        <span className="flex-1 truncate">{m.concepto}</span>
+                        <span className="flex-1 truncate">{m.concepto}{m.original && <span className="text-muted-foreground/70"> · {m.original}</span>}</span>
                         <span className="tabular-nums">{dinero(moneda, m.monto)}</span>
                       </p>
                     ))}

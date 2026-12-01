@@ -183,14 +183,15 @@ export function TesoreriaClient({ cuentas, saldos, categorias, deudas, movimient
         <motion.div variants={fadeUp} className="glass-card p-4">
           <p className="text-muted-foreground text-xs mb-1">Total en pesos</p>
           <div className="space-y-1.5">
-            <div>
-              <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Real</p>
-              <p className="text-foreground font-bold text-2xl leading-tight">{fmt('ARS', totalARS)}</p>
-            </div>
-            {/* Real + pedidos pendientes: lo que debería haber si ya cobraste los pendientes */}
+            {/* Real: lo confirmado más los pedidos pendientes. Es el número principal */}
             <div title={`Incluye ${potencial.pedidos} pedido${potencial.pedidos === 1 ? '' : 's'} pendiente${potencial.pedidos === 1 ? '' : 's'}. Si se cancelan, dejan de contar.`}>
-              <p className="text-[10px] uppercase tracking-widest text-club-dorado">Potencial</p>
-              <p className="text-club-dorado font-bold text-2xl leading-tight">{fmt('ARS', totalARS + potencial.monto)}</p>
+              <p className="text-[10px] uppercase tracking-widest text-club-dorado">Real</p>
+              <p className="text-club-dorado font-bold text-3xl leading-tight">{fmt('ARS', totalARS + potencial.monto)}</p>
+            </div>
+            {/* Confirmado: lo que ya está en las cuentas */}
+            <div>
+              <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Confirmado</p>
+              <p className="text-foreground font-semibold text-lg leading-tight">{fmt('ARS', totalARS)}</p>
             </div>
           </div>
           <p className="text-[11px] text-muted-foreground mt-1">Período: <span className="text-emerald-400">+{fmt('ARS', flujo.ARS.entra)}</span> · <span className="text-red-400">−{fmt('ARS', flujo.ARS.sale)}</span></p>

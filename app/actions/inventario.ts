@@ -166,8 +166,9 @@ const costoSchema = z.object({
   costo_cotizacion: numero.transform(n => (n > 0 ? n : null)),
 }).refine(c => c.costo_moneda === 'ARS' || c.costo_cotizacion, 'Indicá la cotización del dólar');
 const compraSchema = z.object({
-  proveedor: z.string().trim().min(1, 'Indicá a quién se le compró'),
-  vence_at:  z.string().optional().transform(v => v || null),
+  // Proveedor: informativo. La compra no genera deuda: se repone con lo que se vende (Objetivos)
+  proveedor: z.string().trim().optional().transform(v => v || null),
+  vence_at:  z.any().transform(() => null),
 });
 
 export async function agregarStock(
@@ -187,7 +188,7 @@ export async function agregarStock(
   const compra = compraSchema.safeParse(raw);
   if (!compra.success) return { ok: false, error: compra.error.errors[0].message };
 
-  // La base crea el lote y la deuda del club juntos
+  // La base crea el lote con su costo
   const { error } = await supabase.rpc('ingresar_stock', {
     p_genetica_id: parsed.data.genetica_id, p_gramos: parsed.data.cantidad_gramos,
     p_ubicacion: parsed.data.ubicacion, p_lote: parsed.data.lote, p_fecha: parsed.data.fecha_ingreso,

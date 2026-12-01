@@ -51,6 +51,7 @@ interface PedidoItemAdmin {
 export interface PedidoAdmin {
   id: string;
   numero: number | null;
+  socio_id: string;              // para contar los pedidos de cada socio
   estado: EstadoPedido;
   created_at: string;
   notas: string | null;
@@ -145,6 +146,18 @@ export function AdminPedidosClient({ pedidos: pedidosIniciales, filtroInicial, s
   bloqueos?: { fecha: string; franja_id: string | null }[];  // días sin entregas
 }) {
   const [pedidos, setPedidos]     = useState(pedidosIniciales);
+
+  // Número de pedido de cada socio (1 = primero). No cuentan cancelados ni pedidos manuales.
+  const numeroDelSocio = useMemo(() => {
+    const out = new Map<string, number>();
+    const porSocio = new Map<string, number>();
+    for (const p of [...pedidos].filter(p => !p.manual && p.estado !== 'cancelado').sort((a, b) => (a.created_at < b.created_at ? -1 : 1))) {
+      const n = (porSocio.get(p.socio_id) ?? 0) + 1;
+      porSocio.set(p.socio_id, n);
+      out.set(p.id, n);
+    }
+    return out;
+  }, [pedidos]);
   const [modalManual, setModalManual] = useState(false);
   const [modalBolsas, setModalBolsas] = useState(false);
   // Confirmación antes de entregar o cancelar (son cambios que no se deshacen con un clic)
@@ -456,6 +469,12 @@ export function AdminPedidosClient({ pedidos: pedidosIniciales, filtroInicial, s
                           </span>
                         );
                       })()}
+                      {/* Cuántos pedidos lleva el socio: destaca el primero */}
+                      {numeroDelSocio.has(pedido.id) && (
+                        numeroDelSocio.get(pedido.id) === 1
+                          ? <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border font-semibold text-club-dorado border-club-dorado/40 bg-club-dorado/10">Primer pedido</span>
+                          : <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border font-medium text-foreground/70 border-white/15 bg-white/5">Pedido n.º {numeroDelSocio.get(pedido.id)}</span>
+                      )}
                     </p>
                   </div>
 

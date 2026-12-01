@@ -554,6 +554,12 @@ export interface Database {
         Update: Partial<Omit<Anuncio, 'id' | 'created_at'>>;
         Relationships: [];
       };
+      socio_franjas: {
+        Row: { socio_id: string; franja_id: string };
+        Insert: { socio_id: string; franja_id: string };
+        Update: Partial<{ socio_id: string; franja_id: string }>;
+        Relationships: [];
+      };
       newsletter_vistos: {
         Row: { newsletter_id: string; socio_id: string; visto_at: string };
         Insert: { newsletter_id: string; socio_id: string; visto_at?: string };

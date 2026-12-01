@@ -225,11 +225,12 @@ export function CarritoDrawer({ upsellTitulo, upsellTexto }: Props) {
               animate={{ opacity: 1, scale: 1, scaleX: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 16, transition: { duration: 0.15 } }}
               transition={{ type: 'spring', damping: 15, stiffness: 380, mass: 0.8 }}
-              className="fixed z-50 inset-x-4 top-[10vh] sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md"
+              className="fixed z-50 inset-x-4 top-[6vh] sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md"
             >
-              <div className="bg-club-verde border border-club-verde-claro/30 rounded-2xl shadow-2xl overflow-hidden">
-                {/* Header */}
-                <div className="flex items-center justify-between px-5 py-4 border-b border-club-verde-claro/30">
+              {/* Con muchos productos el panel scrollea adentro y no la página de atrás */}
+              <div className="bg-club-verde border border-club-verde-claro/30 rounded-2xl shadow-2xl max-h-[88vh] overflow-y-auto overscroll-contain">
+                {/* Header: queda fijo arriba al scrollear */}
+                <div className="sticky top-0 z-10 bg-club-verde flex items-center justify-between px-5 py-4 border-b border-club-verde-claro/30">
                   <h2 className="font-avigea text-xl text-foreground flex items-center gap-2">
                     <ShoppingBag className="w-5 h-5 text-club-dorado" />
                     Mi pedido
@@ -256,7 +257,7 @@ export function CarritoDrawer({ upsellTitulo, upsellTexto }: Props) {
                 ) : (
                 <>
                 {/* Items */}
-                <div className="px-5 py-4 space-y-3 max-h-[50vh] overflow-y-auto">
+                <div className="px-5 py-4 space-y-3">
                   {items.length === 0 ? (
                     <div className="text-center py-10 space-y-2">
                       <ShoppingBag className="w-10 h-10 text-muted-foreground/30 mx-auto" />
@@ -526,7 +527,7 @@ interface SumarProps {
 function SumarProductos({ titulo, texto, productos, tieneItem, onAgregar, onVerCatalogo, onContinuar, onVolver }: SumarProps) {
   return (
     <>
-      <div className="px-5 py-4 space-y-3 max-h-[50vh] overflow-y-auto">
+      <div className="px-5 py-4 space-y-3">
         <div className="flex items-start gap-2">
           <Sparkles className="w-5 h-5 text-club-dorado shrink-0 mt-0.5" />
           <div>

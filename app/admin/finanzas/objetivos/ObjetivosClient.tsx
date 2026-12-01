@@ -46,14 +46,14 @@ export function ObjetivosClient({ objetivos: o, resumen }: { objetivos: Objetivo
               <p className="text-foreground font-bold text-2xl">{pesos(o.necesario)}</p>
               {hayUsd && <p className="text-foreground font-bold text-lg">{usd(o.usd.necesario)}</p>}
               <p className={cn('text-sm font-semibold mt-1', COLOR[resumen.color])}>
-                {resumen.color === 'verde' ? 'Alcanza con lo que hay' : resumen.color === 'amarillo' ? 'Alcanza si se cobran los pendientes'
+                {resumen.color === 'verde' ? 'Alcanza con lo que hay'
                   : resumen.faltaUsd > 0 && resumen.faltaReal === 0 ? 'Faltan dólares' : 'No alcanza'}
               </p>
             </motion.div>
-            <Disponible titulo="Real" monto={o.real} falta={resumen.faltaReal} sobra={o.real - o.necesario} dolares={hayUsd ? o.usd : null} />
-            <Disponible titulo="Potencial" monto={o.real + o.pendientes.monto} falta={resumen.faltaPotencial} dolares={hayUsd ? o.usd : null}
-              sobra={o.real + o.pendientes.monto - o.necesario - o.pendientes.reponer}
-              nota={`${o.pendientes.pedidos} pedido${o.pendientes.pedidos === 1 ? '' : 's'} pendiente${o.pendientes.pedidos === 1 ? '' : 's'}. Reponerlos cuesta ${pesos(o.pendientes.reponer)}.`} />
+            <Disponible titulo="Real" grande monto={resumen.real} falta={resumen.faltaReal} sobra={resumen.real - resumen.necesarioReal} dolares={hayUsd ? o.usd : null}
+              nota={`Incluye ${o.pendientes.pedidos} pedido${o.pendientes.pedidos === 1 ? '' : 's'} pendiente${o.pendientes.pedidos === 1 ? '' : 's'}; reponerlos cuesta ${pesos(o.pendientes.reponer)}. Sale solo si se cancelan.`} />
+            <Disponible titulo="Confirmado" monto={o.confirmado} falta={resumen.faltaConfirmado} sobra={o.confirmado - o.necesario} dolares={null}
+              nota="Lo que ya está en las cuentas" />
           </div>
 
           <motion.div variants={fadeUp} className="glass-card divide-y divide-club-verde-claro/15">
@@ -110,11 +110,11 @@ export function ObjetivosClient({ objetivos: o, resumen }: { objetivos: Objetivo
   );
 }
 
-function Disponible({ titulo, monto, falta, sobra, nota, dolares }: { dolares: Objetivos['usd'] | null; titulo: string; monto: number; falta: number; sobra: number; nota?: string }) {
+function Disponible({ titulo, monto, falta, sobra, nota, dolares, grande = false }: { dolares: Objetivos['usd'] | null; titulo: string; monto: number; falta: number; sobra: number; nota?: string; grande?: boolean }) {
   return (
     <motion.div variants={fadeUp} className="glass-card p-5">
-      <p className="text-muted-foreground text-xs mb-1">{titulo}</p>
-      <p className="text-foreground font-bold text-2xl">{pesos(monto)}</p>
+      <p className={cn('text-xs mb-1', grande ? 'text-club-dorado uppercase tracking-widest font-semibold' : 'text-muted-foreground')}>{titulo}</p>
+      <p className={cn('font-bold', grande ? 'text-club-dorado text-3xl' : 'text-foreground text-xl')}>{pesos(monto)}</p>
       <p className={cn('text-sm font-semibold mt-1', falta > 0 ? 'text-red-400' : 'text-emerald-400')}>{falta > 0 ? `Faltan ${pesos(falta)}` : `Sobran ${pesos(sobra)}`}</p>
       {dolares && (
         <>

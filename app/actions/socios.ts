@@ -272,6 +272,24 @@ export async function leerVencimientoCertificado(socioId: string): Promise<Actio
   return { ok: true, data: { vencimiento: res.vencimiento } };
 }
 
+// Admin: franjas de entrega habilitadas para el socio (vacío = todas)
+export async function guardarFranjasSocio(socioId: string, franjaIds: string[]): Promise<ActionResponse> {
+  const adminId = await verificarAdmin();
+  if (!adminId) return { ok: false, error: 'No autorizado' };
+
+  const service = createServiceClient();
+  const { error: errBorrar } = await service.from('socio_franjas').delete().eq('socio_id', socioId);
+  if (errBorrar) return { ok: false, error: 'Error al guardar. ¿Se ejecutó franjas-por-socio.sql?' };
+  if (franjaIds.length > 0) {
+    const { error } = await service.from('socio_franjas').insert(franjaIds.map(franja_id => ({ socio_id: socioId, franja_id })));
+    if (error) return { ok: false, error: 'Error al guardar las franjas' };
+  }
+
+  await registrarAccion(createClient(), 'franjas_socio', 'socios', { franjas: franjaIds.length }, socioId);
+  revalidatePath('/admin/socios');
+  return { ok: true, data: undefined };
+}
+
 // Admin: marca si el socio está inscripto en el libro de actas (se carga a mano)
 export async function marcarLibroActas(socioId: string, inscripto: boolean): Promise<ActionResponse> {
   const adminId = await verificarAdmin();

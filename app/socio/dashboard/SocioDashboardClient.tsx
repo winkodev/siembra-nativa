@@ -249,10 +249,10 @@ export function SocioDashboardClient({ profile, novedades, vistas }: Props) {
             </div>
             <div className="flex-1">
               <p className="font-avigea text-2xl text-foreground">Catálogo 2026</p>
-              <p className="text-muted-foreground text-xs mt-0.5">Visitá nuestra selección de genéticas</p>
+              <p className="text-muted-foreground text-xs mt-0.5">Acá hacés tu pedido: elegí genéticas y productos</p>
             </div>
             <span className="flex items-center gap-1 text-xs font-semibold text-club-dorado mt-auto">
-              Explorar <ArrowRight className="w-3.5 h-3.5" />
+              Hacer un pedido <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </div>
         </Link>
@@ -313,6 +313,7 @@ export function SocioDashboardClient({ profile, novedades, vistas }: Props) {
         </motion.section>
       )}
       {abierta && <NovedadModal novedad={abierta} onClose={() => setAbierta(null)} />}
+
 
     </motion.div>
   );

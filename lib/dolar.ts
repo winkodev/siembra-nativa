@@ -18,3 +18,27 @@ export async function obtenerCotizaciones(): Promise<Cotizaciones | null> {
     return null;
   }
 }
+
+// Blue de venta por día (argentinadatos.com, sin clave). Se cachea 6 horas.
+// null si la API no responde.
+export async function obtenerBlueHistorico(): Promise<Map<string, number> | null> {
+  try {
+    const res = await fetch('https://api.argentinadatos.com/v1/cotizaciones/dolares/blue', { next: { revalidate: 21600 }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const lista = (await res.json()) as { fecha: string; venta: number }[];
+    return new Map(lista.filter(x => x.venta > 0).map(x => [x.fecha, Number(x.venta)]));
+  } catch {
+    return null;
+  }
+}
+
+// Blue de una fecha: el de ese día o el último anterior (fines de semana y feriados no cotizan)
+export function blueDelDia(historico: Map<string, number>, fecha: string): number | null {
+  const d = new Date(`${fecha}T12:00:00Z`);
+  for (let i = 0; i < 10; i++) {
+    const v = historico.get(d.toISOString().slice(0, 10));
+    if (v) return v;
+    d.setUTCDate(d.getUTCDate() - 1);
+  }
+  return null;
+}

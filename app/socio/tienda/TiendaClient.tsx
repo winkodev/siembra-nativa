@@ -204,6 +204,9 @@ function FlorCard({ flor, puedeHacerPedidos }: { flor: StockPublico; puedeHacerP
   const { agregar, tieneItem, descuento20, descuento40 } = useCarrito();
   const enCarrito = tieneItem({ tipo_item: 'genetica', id: flor.genetica_id });
   const sinStock  = flor.stock_total_gramos < Math.min(...GRAMOS_FLOR);
+  // Descripción larga: se recorta a 4 líneas con "Ver más"
+  const [verMas, setVerMas] = useState(false);
+  const larga = (flor.descripcion?.length ?? 0) > 220;
 
   const [cantidad, setCantidad] = useState(10);
   const [feedback, setFeedback] = useState(false);
@@ -301,9 +304,16 @@ function FlorCard({ flor, puedeHacerPedidos }: { flor: StockPublico; puedeHacerP
           </div>
         )}
 
-        {/* Descripción completa, siempre visible */}
+        {/* Descripción: corta para que se vea el botón de agregar; la larga se despliega */}
         {flor.descripcion && (
-          <p className="text-muted-foreground text-xs leading-relaxed">{flor.descripcion}</p>
+          <div>
+            <p className={cn('text-muted-foreground text-xs leading-relaxed', larga && !verMas && 'line-clamp-4')}>{flor.descripcion}</p>
+            {larga && (
+              <button type="button" onClick={() => setVerMas(v => !v)} className="mt-1 text-club-dorado text-xs font-semibold hover:text-club-dorado/80">
+                {verMas ? 'Ver menos' : 'Ver más'}
+              </button>
+            )}
+          </div>
         )}
 
         {/* Selector de gramos + agregar (igual que productos) */}

@@ -175,24 +175,18 @@ function StockModal({ stockItem, geneticas, ubicaciones, loteSugerido, onClose }
                 </div>
               )}
               {!isEdit && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="text-sm text-foreground/80 font-medium">Comprado a *</label>
-                    <input name="proveedor" type="text" required className="input-club w-full" placeholder="Proveedor" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-sm text-foreground/80 font-medium">Pagar antes de</label>
-                    <input name="vence_at" type="date" className="input-club w-full" />
-                  </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm text-foreground/80 font-medium">Comprado a</label>
+                  <input name="proveedor" type="text" className="input-club w-full" placeholder="Proveedor (opcional)" />
                 </div>
               )}
               {total > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  El club queda debiendo{' '}
+                  Costo del lote{' '}
                   <span className="text-club-dorado font-semibold">
                     {moneda === 'USD' ? `US$ ${total.toLocaleString('es-AR', { maximumFractionDigits: 2 })}` : formatPrecio(total)}
                   </span>
-                  {isEdit && stockItem.proveedor ? ` a ${stockItem.proveedor}` : ''}.
+                  {isEdit && stockItem.proveedor ? `, comprado a ${stockItem.proveedor}` : ''}. Lo que se vende de este lote suma a Reponer stock en Objetivos.
                 </p>
               )}
             </div>
