@@ -23,7 +23,8 @@ export default async function AdminDashboardPage() {
     supabase.from('pedidos').select('*', { count: 'exact', head: true })
       .eq('estado', 'pendiente'),
 
-    supabase.from('stock').select('cantidad_gramos'),
+    // Solo genéticas activas: igual que Inventario
+    supabase.from('stock').select('cantidad_gramos, geneticas!inner(activa)').eq('geneticas.activa', true),
 
     supabase.from('profiles').select('*', { count: 'exact', head: true })
       .eq('reprocann_estado', 'aprobado')
@@ -37,7 +38,7 @@ export default async function AdminDashboardPage() {
       .eq('estado', 'pendiente'),
   ]);
 
-  const stockTotal = stockData?.reduce((acc, s) => acc + (s.cantidad_gramos ?? 0), 0) ?? 0;
+  const stockTotal = stockData?.reduce((acc, s) => acc + Number(s.cantidad_gramos ?? 0), 0) ?? 0;
 
   const metricas: MetricasAdmin = {
     socios_activos:       sociosActivos ?? 0,
