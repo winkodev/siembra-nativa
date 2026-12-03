@@ -170,6 +170,17 @@ export function DireccionAutocomplete({ profile }: { profile: Profile }) {
         />
       </div>
 
+      {/* Indicaciones: texto libre para quien entrega */}
+      <div className="space-y-1.5">
+        <label className="text-sm text-foreground/80 font-medium">Indicaciones para la entrega</label>
+        <textarea
+          name="indicaciones_entrega" rows={2} maxLength={500}
+          defaultValue={profile.indicaciones_entrega ?? ''}
+          className="input-club w-full resize-none"
+          placeholder="Ej: casa con portón negro, tocar timbre 2, después de las 18 hs (opcional)"
+        />
+      </div>
+
       {/* Localidad y provincia se completan solas al validar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="space-y-1.5">

@@ -30,6 +30,7 @@ export interface Profile {
   // Dirección (validada contra Georef: guarda coordenadas)
   direccion: string | null;
   piso_depto: string | null;
+  indicaciones_entrega: string | null;  // texto libre del socio: timbre, referencias, horarios
   localidad: string | null;
   provincia: string | null;
   codigo_postal: string | null;

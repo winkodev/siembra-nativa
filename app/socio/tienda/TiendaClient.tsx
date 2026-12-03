@@ -5,10 +5,11 @@ import { motion } from 'framer-motion';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Leaf, Package, Search, ShoppingBag, AlertTriangle, Plus, Minus, CheckCircle2, Star } from 'lucide-react';
+import { Leaf, Package, Search, ShoppingBag, AlertTriangle, Plus, Minus, CheckCircle2, Star, Lock } from 'lucide-react';
 import { useCarrito } from '@/lib/context/CarritoContext';
 import { cn, labelTipo, labelCategoriaProducto, labelCalidad, labelCultivo, formatPrecio } from '@/lib/utils';
 import type { StockPublico, Producto } from '@/lib/types/database';
+import type { pasosSocio } from '@/lib/utils';
 
 const stagger = { hidden: {}, visible: { transition: { staggerChildren: 0.06 } } };
 const fadeUp  = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4 } } };
@@ -59,10 +60,10 @@ interface Props {
   productos:         Producto[];
   puedeHacerPedidos: boolean;
   // Si falta aceptar los T&C, el aviso de bloqueo apunta a eso en vez de a la documentación
-  terminosPendientes: boolean;
+  pasos: ReturnType<typeof pasosSocio>;   // qué le falta al socio para pedir
 }
 
-export function TiendaClient({ flores, productos, puedeHacerPedidos, terminosPendientes }: Props) {
+export function TiendaClient({ flores, productos, puedeHacerPedidos, pasos }: Props) {
   // El chip inicial puede venir por URL (el carrito enlaza a ?filtro=otros)
   const filtroUrl = useSearchParams().get('filtro') as Filtro | null;
   const [filtro, setFiltro]     = useState<Filtro>(filtroUrl && FILTROS.includes(filtroUrl) ? filtroUrl : 'todos');
@@ -107,29 +108,45 @@ export function TiendaClient({ flores, productos, puedeHacerPedidos, terminosPen
         <div className="divider-dorado mt-2" />
       </div>
 
-      {!puedeHacerPedidos && (
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-start gap-3 px-5 py-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300"
-        >
+      {/* Bloqueado hasta completar perfil y términos; habilitado, se pide el REPROCANN */}
+      {!puedeHacerPedidos ? (
+        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
+          className="px-5 py-4 rounded-xl bg-red-500/10 border border-red-500/30 space-y-2.5">
+          <p className="text-red-200 text-sm font-semibold flex items-center gap-2">
+            <Lock className="w-4 h-4" /> Todavía no podés hacer pedidos. Podés mirar el catálogo mientras tanto.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {!pasos.perfil && (
+              <Link href="/socio/perfil" className="px-3 py-1.5 rounded-lg bg-club-dorado text-club-verde text-xs font-bold">
+                Completar perfil{!pasos.direccion ? ' (dirección validada)' : ''} →
+              </Link>
+            )}
+            {!pasos.terminos && (
+              <Link href="/socio/perfil#terminos" className="px-3 py-1.5 rounded-lg bg-club-dorado text-club-verde text-xs font-bold">
+                Aceptar términos →
+              </Link>
+            )}
+            {pasos.habilitado && (
+              <span className="text-red-200/80 text-xs">Tu cuenta está pendiente de habilitación. Contactá al club.</span>
+            )}
+          </div>
+        </motion.div>
+      ) : !pasos.validada ? (
+        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
+          className="flex items-start gap-3 px-5 py-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300">
           <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
           <p className="text-sm">
-            {terminosPendientes ? (
-              <>
-                Para hacer pedidos necesitás aceptar los términos y condiciones. Podés explorar el catálogo mientras tanto.{' '}
-                <Link href="/socio/perfil" className="text-club-dorado underline underline-offset-2">
-                  Ver términos →
-                </Link>
-              </>
-            ) : (
-              <>
-                Tu documentación aún no fue aprobada. Podés explorar el catálogo, pero para hacer pedidos necesitás aprobación del club.{' '}
-                <Link href="/socio/perfil" className="text-club-dorado underline underline-offset-2">
-                  Subir documentación →
-                </Link>
-              </>
-            )}
+            Validá tu dirección en tu perfil: buscala y elegila de la lista. Podés sumar piso e indicaciones para la entrega.{' '}
+            <Link href="/socio/perfil" className="text-club-dorado underline underline-offset-2">Validar dirección →</Link>
+          </p>
+        </motion.div>
+      ) : !pasos.reprocann && (
+        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
+          className="flex items-start gap-3 px-5 py-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300">
+          <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+          <p className="text-sm">
+            Cargá tu trámite de REPROCANN en tu perfil.{' '}
+            <Link href="/socio/perfil#certificado" className="text-club-dorado underline underline-offset-2">Cargar REPROCANN →</Link>
           </p>
         </motion.div>
       )}

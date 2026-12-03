@@ -66,6 +66,9 @@ export function OrdenPedido({ pedido: p, socio, items, certUrl, certEsPdf, previ
             <p><span className="text-neutral-500">Teléfono:</span> {socio?.telefono ?? '—'}</p>
             <p><span className="text-neutral-500">Email:</span> {socio?.email ?? '—'}</p>
             <p className="col-span-2"><span className="text-neutral-500">Dirección:</span> {direccion}</p>
+            {socio?.indicaciones_entrega && (
+              <p className="col-span-2"><span className="text-neutral-500">Indicaciones:</span> {socio.indicaciones_entrega}</p>
+            )}
           </div>
         </section>
 

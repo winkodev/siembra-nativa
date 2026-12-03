@@ -119,10 +119,9 @@ export function DetalleProductoClient({ producto, puedeHacerPedidos, terminosPen
             <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-sm">
               <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
               <p>
-                {terminosPendientes
-                  ? <>Para hacer pedidos necesitás aceptar los términos y condiciones desde{' '}
-                      <Link href="/socio/perfil" className="text-club-dorado underline underline-offset-2">tu perfil</Link>.</>
-                  : 'Tu documentación aún no fue aprobada. Una vez que el club la revise, vas a poder hacer pedidos.'}
+                {/* Se habilita con el perfil completo (dirección validada) y los términos aceptados */}
+                Para hacer pedidos completá tu perfil con la dirección validada y aceptá los términos desde{' '}
+                <Link href="/socio/perfil" className="text-club-dorado underline underline-offset-2">tu perfil</Link>.
               </p>
             </div>
           )}

@@ -79,6 +79,7 @@ export interface PedidoAdmin {
     telefono: string | null;
     direccion: string | null;
     piso_depto: string | null;
+    indicaciones_entrega?: string | null;
     localidad: string | null;
     provincia: string | null;
     codigo_postal: string | null;
@@ -604,6 +605,10 @@ export function AdminPedidosClient({ pedidos: pedidosIniciales, filtroInicial, s
                                     <span className="text-foreground">{dir}</span>
                                   </p>
                                 )}
+                                {/* Indicaciones del socio para quien entrega */}
+                                {p?.indicaciones_entrega && (
+                                  <p className="text-xs text-amber-200/90 pl-5 whitespace-pre-wrap">Indicaciones: {p.indicaciones_entrega}</p>
+                                )}
                                 <div className="flex items-center gap-4 pl-5 flex-wrap">
                                   {p?.telefono && (
                                     <span className="text-xs text-muted-foreground">Tel: {p.telefono}</span>
@@ -624,6 +629,7 @@ export function AdminPedidosClient({ pedidos: pedidosIniciales, filtroInicial, s
                                       p?.nombre,
                                       p?.telefono ? `Tel: ${p.telefono}` : null,
                                       [[p?.direccion, p?.piso_depto].filter(Boolean).join(', '), p?.localidad, p?.provincia, p?.codigo_postal].filter(Boolean).join(', ') || null,
+                                      p?.indicaciones_entrega ? `Indicaciones: ${p.indicaciones_entrega}` : null,
                                       p?.latitud && p?.longitud ? `Mapa: https://www.google.com/maps?q=${p.latitud},${p.longitud}` : null,
                                     ].filter(Boolean).join('\n'))}
                                     className="text-xs text-club-dorado hover:text-club-dorado/70 transition-colors inline-flex items-center gap-1 ml-auto"

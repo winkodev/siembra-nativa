@@ -12,7 +12,7 @@ export default async function PerfilPage() {
     <>
       <ReprocannOnboardingClient profile={profile} />
       {/* Términos y condiciones: aceptar (pendiente) o consultar (aceptados) */}
-      <div className="max-w-2xl mx-auto mt-6">
+      <div id="terminos" className="max-w-2xl mx-auto mt-6 scroll-mt-20">
         <TerminosClient aceptadosAt={profile.terminos_aceptados_at} />
       </div>
       {/* Seguridad de la cuenta */}

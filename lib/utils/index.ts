@@ -71,6 +71,23 @@ export function labelCultivo(cultivo: string): string {
   return cultivo === 'indoor' ? 'Indoor' : 'Outdoor';
 }
 
+// Pasos del socio. Perfil completo = DNI, teléfono y dirección validada en el mapa.
+// Quien ya pidió sigue con su dirección sin validar, pero se le pide validarla.
+// Con perfil y términos se habilita la tienda (igual que tienda-automatica.sql);
+// el REPROCANN se pide, pero no bloquea.
+export function pasosSocio(p: {
+  dni: string | null; telefono: string | null; direccion: string | null; direccion_validada_at: string | null;
+  latitud: number | null; longitud: number | null; terminos_aceptados_at: string | null;
+  reprocann_certificado_path: string | null;
+}, yaPidio = false) {
+  const datos     = Boolean(p.dni?.trim() && p.telefono?.trim());
+  const validada  = Boolean(p.direccion_validada_at && p.latitud != null && p.longitud != null);
+  const direccion = validada || (yaPidio && Boolean(p.direccion?.trim()));
+  const perfil    = datos && direccion;
+  const terminos  = Boolean(p.terminos_aceptados_at);
+  return { datos, direccion, validada, perfil, terminos, reprocann: Boolean(p.reprocann_certificado_path), habilitado: perfil && terminos };
+}
+
 // Estado efectivo del REPROCANN: si está aprobado pero la fecha ya pasó,
 // se muestra como vencido aunque el cron diario todavía no lo haya marcado.
 export function estadoEfectivoReprocann(estado: ReprocannEstado, vencimiento: string | null): ReprocannEstado {

@@ -44,6 +44,7 @@ const perfilSchema = z.object({
   fecha_nacimiento: z.string().optional(),
   direccion:       z.string().optional(),
   piso_depto:      z.string().optional(),
+  indicaciones_entrega: z.string().max(500, 'Las indicaciones son muy largas (máx. 500 caracteres)').optional(),
   localidad:       z.string().optional(),
   provincia:       z.string().optional(),
   codigo_postal:   z.string().optional(),

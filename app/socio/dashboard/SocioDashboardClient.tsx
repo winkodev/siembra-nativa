@@ -7,12 +7,12 @@ import Image from 'next/image';
 import {
   Leaf, ShoppingBag, AlertTriangle, ArrowRight, Newspaper,
   FileText, Shield, CheckCircle2, Clock, XCircle, UserRound, ChevronDown,
-  ScrollText,
+  ScrollText, Lock,
 } from 'lucide-react';
 import type { Profile, Newsletter } from '@/lib/types/database';
 import { NovedadTarjeta, NovedadModal } from '@/components/newsletter/Novedad';
 import { marcarNewsletterVisto } from '@/app/actions/newsletter';
-import { formatFecha, diasHasta, cn, estadoEfectivoReprocann } from '@/lib/utils';
+import { formatFecha, diasHasta, cn, estadoEfectivoReprocann, pasosSocio } from '@/lib/utils';
 
 const stagger = { hidden: {}, visible: { transition: { staggerChildren: 0.08 } } };
 const fadeUp  = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0, transition: { duration: 0.35 } } };
@@ -21,11 +21,9 @@ interface Props {
   profile:        Profile;
   novedades:      Newsletter[];   // publicadas, de la más nueva a la más vieja
   vistas:         string[];       // ids que el socio ya abrió
+  yaPidio:        boolean;        // ya hizo pedidos: la dirección sin validar no lo frena
 }
 
-function perfilCompleto(p: Profile) {
-  return Boolean(p.dni && p.telefono);
-}
 
 /* Config visual por estado REPROCANN */
 const estadoConfig = {
@@ -63,7 +61,7 @@ const estadoConfig = {
   },
 };
 
-export function SocioDashboardClient({ profile, novedades, vistas }: Props) {
+export function SocioDashboardClient({ profile, novedades, vistas, yaPidio }: Props) {
   // Novedades: se muestran las últimas y al tocar una se abre completa
   const [abierta, setAbierta] = useState<Newsletter | null>(null);
   const [leidas, setLeidas] = useState(() => new Set(vistas));
@@ -75,46 +73,52 @@ export function SocioDashboardClient({ profile, novedades, vistas }: Props) {
   // Credencial REPROCANN de fondo (se oculta sola si el archivo no existe)
   const [credencialOk, setCredencialOk] = useState(true);
 
-  const datosCompletos = perfilCompleto(profile);
-  const certCargado    = Boolean(profile.reprocann_certificado_path);
+  // Pasos para comprar: perfil completo (con dirección validada) y términos, en cualquier orden.
+  // Con los dos se habilita la tienda; después se le pide el REPROCANN.
+  const pasos          = pasosSocio(profile, yaPidio);
+  const certCargado    = pasos.reprocann;
   // Estado efectivo: vencido por fecha aunque el cron todavía no lo haya marcado
   const estadoRep      = estadoEfectivoReprocann(profile.reprocann_estado, profile.reprocann_vencimiento);
   const aprobado       = estadoRep === 'aprobado';
 
-  const terminosOk     = Boolean(profile.terminos_aceptados_at);
-
+  const faltaPerfil = [!pasos.datos && 'DNI y teléfono', !pasos.direccion && 'tu dirección elegida de la lista'].filter(Boolean).join(' y ');
   const alertas = [
-    !terminosOk && {
+    !pasos.perfil && {
+      key:   'perfil',
+      Icon:  UserRound,
+      texto: `Completá tu perfil: falta ${faltaPerfil}.`,
+      cta:   'Completar perfil',
+      href:  '/socio/perfil',
+    },
+    !pasos.terminos && {
       key:   'terminos',
       Icon:  ScrollText,
-      texto: 'Aceptá los términos y condiciones para habilitar la tienda.',
+      texto: 'Aceptá los términos y condiciones.',
       cta:   'Ver términos',
-      href:  '/socio/perfil',
+      href:  '/socio/perfil#terminos',
     },
-    !datosCompletos && {
-      key:   'datos',
+    // Ya compra, pero con la dirección sin validar
+    pasos.perfil && !pasos.validada && {
+      key:   'direccion',
       Icon:  UserRound,
-      texto: 'Completá tu DNI y teléfono en tu perfil para poder hacer pedidos.',
-      cta:   'Completar mis datos',
+      texto: 'Validá tu dirección: buscala y elegila de la lista. Podés sumar piso e indicaciones para la entrega.',
+      cta:   'Validar dirección',
       href:  '/socio/perfil',
     },
-    datosCompletos && !certCargado && {
+    pasos.habilitado && !certCargado && {
       key:   'cert',
       Icon:  FileText,
-      texto: 'Subí tu certificado REPROCANN para que el equipo lo revise.',
-      cta:   'Subir certificado',
-      href:  '/socio/perfil',
-    },
-    datosCompletos && certCargado && estadoRep === 'pendiente' && {
-      key:   'revision',
-      Icon:  Clock,
-      texto: 'Tu documentación está pendiente de aprobación.',
-      cta:   'Ver estado',
-      href:  '/socio/perfil',
+      texto: 'Ya podés hacer pedidos. Cargá tu trámite de REPROCANN en tu perfil.',
+      cta:   'Cargar REPROCANN',
+      href:  '/socio/perfil#certificado',
     },
   ].filter(Boolean) as { key: string; Icon: React.ElementType; texto: string; cta: string; href: string }[];
 
-  const estado  = estadoConfig[estadoRep] ?? estadoConfig.pendiente;
+  // Sin revisión del club: "pendiente" es cargado o sin cargar
+  const base    = estadoConfig[estadoRep] ?? estadoConfig.pendiente;
+  const estado  = estadoRep !== 'pendiente' ? base
+    : certCargado ? { ...base, label: 'Cargado', desc: 'Tu trámite REPROCANN está cargado.' }
+    : { ...base, label: 'Sin cargar', desc: 'Cargá tu trámite REPROCANN en tu perfil.' };
   const EstIcon = estado.icon;
 
   // Alerta de vencimiento del REPROCANN
@@ -159,7 +163,7 @@ export function SocioDashboardClient({ profile, novedades, vistas }: Props) {
         >
           <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
           <p className="text-red-200/90 text-sm flex-1">
-            Tu REPROCANN está <span className="font-semibold">vencido</span>. No vas a poder hacer pedidos hasta renovarlo.
+            Tu REPROCANN está <span className="font-semibold">vencido</span>. Cargá el trámite nuevo en tu perfil.
           </p>
           <Link href="/socio/perfil" className="text-club-dorado text-xs font-semibold hover:text-club-dorado/70 transition-colors shrink-0 flex items-center gap-1">
             Renovar <ArrowRight className="w-3.5 h-3.5" />
@@ -226,11 +230,17 @@ export function SocioDashboardClient({ profile, novedades, vistas }: Props) {
           </div>
         </Link>
 
-        {/* Acceso rápido — Catálogo: el verde se funde con la foto */}
+        {/* Acceso rápido — Catálogo: el verde se funde con la foto. Bloqueado hasta completar los pasos */}
         <Link
           href="/socio/tienda"
-          className="relative overflow-hidden rounded-xl border border-white/5 bg-[#04231f]/95 hover:border-club-dorado/40 hover:shadow-dorado-sm transition-all duration-300 group min-h-[11rem] flex"
+          className={cn('relative overflow-hidden rounded-xl border bg-[#04231f]/95 transition-all duration-300 group min-h-[11rem] flex',
+            pasos.habilitado ? 'border-white/5 hover:border-club-dorado/40 hover:shadow-dorado-sm' : 'border-red-500/25 grayscale-[70%]')}
         >
+          {!pasos.habilitado && (
+            <span className="absolute top-3 right-3 z-20 flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 text-red-300 text-[11px] font-semibold">
+              <Lock className="w-3 h-3" /> Bloqueado
+            </span>
+          )}
           {/* Foto en la mitad derecha, fundida en su borde izquierdo */}
           <div className="absolute inset-y-0 right-0 w-1/2 overflow-hidden">
             <Image
@@ -251,9 +261,15 @@ export function SocioDashboardClient({ profile, novedades, vistas }: Props) {
               <p className="font-avigea text-2xl text-foreground">Catálogo 2026</p>
               <p className="text-muted-foreground text-xs mt-0.5">Acá hacés tu pedido: elegí genéticas y productos</p>
             </div>
-            <span className="flex items-center gap-1 text-xs font-semibold text-club-dorado mt-auto">
-              Hacer un pedido <ArrowRight className="w-3.5 h-3.5" />
-            </span>
+            {pasos.habilitado ? (
+              <span className="flex items-center gap-1 text-xs font-semibold text-club-dorado mt-auto">
+                Hacer un pedido <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 text-xs font-semibold text-red-300 mt-auto">
+                <Lock className="w-3.5 h-3.5" /> Completá los pasos de arriba para pedir
+              </span>
+            )}
           </div>
         </Link>
 

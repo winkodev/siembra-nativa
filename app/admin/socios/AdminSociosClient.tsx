@@ -14,7 +14,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { useBloquearScroll } from '@/lib/hooks/useBloquearScroll';
 import { CuponesSocio } from '@/components/admin/CuponesSocio';
 import { CuponMasivoModal } from '@/components/admin/CuponMasivoModal';
-import { cn, formatFecha, formatGramos, estadoEfectivoReprocann, formatFranja } from '@/lib/utils';
+import { cn, formatFecha, formatGramos, estadoEfectivoReprocann, formatFranja, pasosSocio } from '@/lib/utils';
 import {
   toggleEstadoSocio,
   aprobarReprocann,
@@ -25,7 +25,6 @@ import {
   eliminarNotaSocio,
   actualizarVencimientoReprocann,
   leerVencimientoCertificado,
-  habilitarCompraManual,
   marcarLibroActas,
   guardarFranjasSocio,
 } from '@/app/actions/socios';
@@ -46,6 +45,7 @@ interface Props {
   superadmin?: boolean;
   franjas: FranjaHoraria[];                 // franjas de entrega activas
   franjasSocio: Record<string, string[]>;   // habilitadas por socio (sin entrada = todas)
+  actividad: Record<string, Actividad>;     // último ingreso y pedidos hechos por socio
 }
 
 // Dirección validada con el autocompletado (tiene coordenadas para Google Maps)
@@ -58,18 +58,53 @@ const REPROCANN_LABEL: Record<string, { label: string; color: string }> = {
   vencido:    { label: 'Vencido',    color: 'text-orange-400 bg-orange-400/10 border-orange-400/30' },
 };
 
+// Sin revisión del club: "pendiente" se muestra como cargado o sin cargar
+function repDe(s: Profile) {
+  const e = estadoEfectivoReprocann(s.reprocann_estado, s.reprocann_vencimiento);
+  if (e !== 'pendiente') return REPROCANN_LABEL[e] ?? REPROCANN_LABEL.pendiente;
+  return s.reprocann_certificado_path
+    ? { label: 'REPROCANN cargado', color: 'text-green-400 bg-green-400/10 border-green-400/30' }
+    : { label: 'Sin REPROCANN', color: REPROCANN_LABEL.pendiente.color };
+}
+
 const ESTADO_LABEL: Record<string, { label: string; color: string }> = {
   activo:   { label: 'Activo',    color: 'text-green-400 bg-green-400/10 border-green-400/30' },
   inactivo: { label: 'Inactivo',  color: 'text-red-400   bg-red-400/10   border-red-400/30'   },
 };
 
-const filtrosReprocann = [
-  { label: 'Todos',     value: 'todos'     },
-  { label: 'Pendiente', value: 'pendiente' },
-  { label: 'Aprobado',  value: 'aprobado'  },
-  { label: 'Deshabilitado', value: 'rechazado' },
-  { label: 'Admins',    value: 'admins'    },
+// Filtros agrupados por criterio; se combinan entre sí ('' = todos).
+// Perfil completo = DNI, teléfono y dirección validada.
+type Actividad = { ultimoIngreso: string | null; pedidos: number };
+type Cumple = (s: Profile, a: Actividad | undefined) => boolean;
+const GRUPOS: { key: string; label: string; opciones: { value: string; label: string; cumple: Cumple }[] }[] = [
+  { key: 'estado', label: 'Estado', opciones: [
+    { value: 'pueden',    label: 'Pueden pedir',    cumple: s => s.compra_habilitada },
+    { value: 'falta',     label: 'Les falta algo',  cumple: s => s.estado === 'activo' && !s.compra_habilitada },
+    { value: 'inactivos', label: 'Inactivos',       cumple: s => s.estado !== 'activo' },
+  ] },
+  { key: 'perfil', label: 'Perfil', opciones: [
+    { value: 'completo',    label: 'Completo',               cumple: s => pasosSocio(s).perfil },
+    { value: 'incompleto',  label: 'Incompleto',             cumple: s => !pasosSocio(s).perfil },
+    { value: 'sin_validar', label: 'Sin dirección validada', cumple: s => !pasosSocio(s).validada },
+  ] },
+  { key: 'terminos', label: 'Términos', opciones: [
+    { value: 'si', label: 'Aceptados',   cumple: s => pasosSocio(s).terminos },
+    { value: 'no', label: 'Sin aceptar', cumple: s => !pasosSocio(s).terminos },
+  ] },
+  { key: 'reprocann', label: 'REPROCANN', opciones: [
+    { value: 'si', label: 'Cargado',    cumple: s => pasosSocio(s).reprocann },
+    { value: 'no', label: 'Sin cargar', cumple: s => !pasosSocio(s).reprocann },
+  ] },
+  { key: 'actividad', label: 'Actividad', opciones: [
+    { value: 'nunca_ingreso', label: 'Nunca ingresaron', cumple: (_, a) => !a?.ultimoIngreso },
+    { value: 'nunca_pidio',   label: 'Nunca pidieron',   cumple: (_, a) => !a?.pedidos },
+    { value: 'ya_pidio',      label: 'Ya pidieron',      cumple: (_, a) => (a?.pedidos ?? 0) > 0 },
+  ] },
 ];
+// Atajo: perfil completo, términos y REPROCANN cargado
+const COMPLETOS: Record<string, string> = { perfil: 'completo', terminos: 'si', reprocann: 'si' };
+const cumpleTodos = (sel: Record<string, string>, s: Profile, a: Actividad | undefined) =>
+  GRUPOS.every(g => !sel[g.key] || g.opciones.find(o => o.value === sel[g.key])!.cumple(s, a));
 
 function Badge({ text, color }: { text: string; color: string }) {
   return (
@@ -196,7 +231,7 @@ function SocioDrawer({
   async function handleAprobar() {
     await run(`reprocann-${socio.id}`, async () => {
       const res = await aprobarReprocann(socio.id);
-      if (res.ok) setSocio(s => ({ ...s, reprocann_estado: 'aprobado', compra_habilitada: true }));
+      if (res.ok) setSocio(s => ({ ...s, reprocann_estado: 'aprobado' }));
       return res;
     });
   }
@@ -204,7 +239,7 @@ function SocioDrawer({
   async function handleRevocar() {
     await run(`reprocann-${socio.id}`, async () => {
       const res = await rechazarReprocann(socio.id);
-      if (res.ok) setSocio(s => ({ ...s, reprocann_estado: 'rechazado', compra_habilitada: false }));
+      if (res.ok) setSocio(s => ({ ...s, reprocann_estado: 'rechazado' }));
       return res;
     });
   }
@@ -217,7 +252,7 @@ function SocioDrawer({
         setSocio(s => ({
           ...s,
           reprocann_vencimiento: vencimiento,
-          ...(res.data.reaprobado ? { reprocann_estado: 'aprobado' as const, compra_habilitada: true } : {}),
+          ...(res.data.reaprobado ? { reprocann_estado: 'aprobado' as const } : {}),
         }));
         setVencimientoOk(true);
         setTimeout(() => setVencimientoOk(false), 2000);
@@ -280,15 +315,6 @@ function SocioDrawer({
     });
   }
 
-  // Tienda manual: excepción para socios sin REPROCANN cargado
-  async function handleToggleTienda() {
-    const habilitar = !socio.compra_habilitada;
-    await run(`tienda-${socio.id}`, async () => {
-      const res = await habilitarCompraManual(socio.id, habilitar);
-      if (res.ok) setSocio(s => ({ ...s, compra_habilitada: habilitar }));
-      return res;
-    });
-  }
 
   // Libro de actas: se marca a mano
   async function handleToggleLibro() {
@@ -335,7 +361,7 @@ function SocioDrawer({
   }
 
   // Estado efectivo: vencido por fecha aunque el cron todavía no lo haya marcado
-  const rep = REPROCANN_LABEL[estadoEfectivoReprocann(socio.reprocann_estado, socio.reprocann_vencimiento)] ?? REPROCANN_LABEL.pendiente;
+  const rep = repDe(socio);
   const est = ESTADO_LABEL[socio.estado] ?? ESTADO_LABEL.activo;
   const repKey = `reprocann-${socio.id}` as LoadingKey;
   const estKey = `estado-${socio.id}` as LoadingKey;
@@ -429,6 +455,9 @@ function SocioDrawer({
                   <MapPin className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
                   <span className="flex-1">
                     <span className="text-foreground font-medium">{direccionCompleta}</span>
+                    {socio.indicaciones_entrega && (
+                      <span className="block text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap">Indicaciones: {socio.indicaciones_entrega}</span>
+                    )}
                     {socio.direccion_validada_at && (
                       <span className="flex items-center gap-1 text-emerald-400 text-xs mt-0.5">
                         <Check className="w-3 h-3" /> Dirección validada
@@ -588,23 +617,14 @@ function SocioDrawer({
               <p className={`text-xs font-medium ${socio.compra_habilitada ? 'text-green-400' : 'text-muted-foreground'}`}>
                 {socio.compra_habilitada ? 'Habilitada' : 'Deshabilitada'}
               </p>
+              {/* Automática: perfil completo con dirección validada y términos aceptados */}
               <p className="text-xs text-muted-foreground/60">
-                {socio.compra_habilitada && socio.reprocann_estado !== 'aprobado' ? 'Manual (sin REPROCANN)' : 'Auto por REPROCANN'}
+                {socio.compra_habilitada ? 'Automática' : (() => {
+                  const p = pasosSocio(socio);
+                  const falta = [!p.datos && 'DNI o teléfono', !p.direccion && 'dirección validada', !p.terminos && 'términos', socio.estado !== 'activo' && 'activarlo'].filter(Boolean);
+                  return falta.length ? `Falta: ${falta.join(', ')}` : 'Se habilita sola';
+                })()}
               </p>
-              <button
-                onClick={handleToggleTienda}
-                disabled={busy(`tienda-${socio.id}`) || (!socio.compra_habilitada && socio.estado !== 'activo')}
-                title={!socio.compra_habilitada && socio.estado !== 'activo' ? 'Activá al socio primero' : undefined}
-                className={cn(
-                  'flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border transition-colors disabled:opacity-50',
-                  socio.compra_habilitada
-                    ? 'bg-red-500/10 hover:bg-red-500/20 border-red-500/30 text-red-400'
-                    : 'bg-green-500/10 hover:bg-green-500/20 border-green-500/30 text-green-400'
-                )}
-              >
-                {busy(`tienda-${socio.id}`) ? <Loader2 className="w-3 h-3 animate-spin" /> : <Store className="w-3 h-3" />}
-                {socio.compra_habilitada ? 'Deshabilitar' : 'Habilitar manual'}
-              </button>
             </div>
 
             {/* Términos y condiciones */}
@@ -906,12 +926,15 @@ function SocioDrawer({
 // ------------------------------------------------------------------
 // Página principal
 // ------------------------------------------------------------------
-export function AdminSociosClient({ socios: initialSocios, superadmin = false, franjas, franjasSocio: franjasIniciales }: Props) {
+export function AdminSociosClient({ socios: initialSocios, superadmin = false, franjas, franjasSocio: franjasIniciales, actividad }: Props) {
   const [franjasSocio, setFranjasSocio] = useState(franjasIniciales);
   const [socios, setSocios] = useState<Profile[]>(initialSocios);
   const [selected, setSelected] = useState<Profile | null>(null);
   const [search, setSearch] = useState('');
-  const [filtroRep, setFiltroRep] = useState('todos');
+  const [tipo, setTipo] = useState<'socios' | 'admins'>('socios');
+  const [sel, setSel] = useState<Record<string, string>>({});
+  const hayFiltros = Object.values(sel).some(Boolean);
+  const esCompletos = Object.keys(COMPLETOS).every(k => sel[k] === COMPLETOS[k]) && Object.keys(sel).filter(k => sel[k]).length === 3;
   const [modalCrear, setModalCrear] = useState(false);
   const [modalCupon, setModalCupon] = useState(false);
 
@@ -942,19 +965,19 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false, f
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     return socios.filter(s => {
-      // El chip "Admins" lista administradores; el resto filtra socios
-      if (filtroRep === 'admins') {
+      // Admins: solo la búsqueda. Socios: búsqueda y filtros combinados
+      if (tipo === 'admins') {
         if (s.rol !== 'admin') return false;
       } else {
         if (s.rol !== 'socio') return false;
-        if (filtroRep !== 'todos' && estadoEfectivoReprocann(s.reprocann_estado, s.reprocann_vencimiento) !== filtroRep) return false;
+        if (!cumpleTodos(sel, s, actividad[s.id])) return false;
       }
       return !q
         || s.nombre.toLowerCase().includes(q)
         || (s.email ?? '').toLowerCase().includes(q)
         || (s.dni ?? '').includes(q);
     });
-  }, [socios, search, filtroRep]);
+  }, [socios, search, tipo, sel, actividad]);
 
   const totalSocios = socios.filter(s => s.rol === 'socio').length;
 
@@ -976,7 +999,7 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false, f
         }
       />
 
-      {/* Toolbar: búsqueda + filtro REPROCANN */}
+      {/* Toolbar: búsqueda y socios o admins */}
       <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
@@ -988,30 +1011,51 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false, f
             className="input-club w-full pl-9 py-2.5 text-sm"
           />
         </div>
-        <div className="flex gap-1 p-1 glass-card rounded-xl w-fit overflow-x-auto">
-          {filtrosReprocann.map(f => {
-            const count = f.value === 'admins'
-              ? socios.filter(s => s.rol === 'admin').length
-              : f.value === 'todos'
-              ? socios.filter(s => s.rol === 'socio').length
-              : socios.filter(s => s.rol === 'socio' && estadoEfectivoReprocann(s.reprocann_estado, s.reprocann_vencimiento) === f.value).length;
-            return (
-              <button
-                key={f.value}
-                onClick={() => setFiltroRep(f.value)}
-                className={cn(
-                  'px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 whitespace-nowrap',
-                  filtroRep === f.value
-                    ? 'bg-club-dorado text-club-verde shadow-dorado-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {f.label} <span className="opacity-60">{count}</span>
-              </button>
-            );
-          })}
+        <div className="flex gap-1 p-1 glass-card rounded-xl w-fit">
+          {([['socios', 'Socios', socios.filter(x => x.rol === 'socio').length], ['admins', 'Admins', socios.filter(x => x.rol === 'admin').length]] as const).map(([k, label, n]) => (
+            <button key={k} onClick={() => setTipo(k)}
+              className={cn('px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap',
+                tipo === k ? 'bg-club-dorado text-club-verde shadow-dorado-sm' : 'text-muted-foreground hover:text-foreground')}>
+              {label} <span className="opacity-60">{n}</span>
+            </button>
+          ))}
         </div>
       </div>
+
+      {/* Filtros de socios: uno por criterio, combinables */}
+      {tipo === 'socios' && (
+        <div className="glass-card rounded-xl p-3 flex flex-wrap items-end gap-3">
+          {GRUPOS.map(g => (
+            <label key={g.key} className="flex flex-col gap-1">
+              <span className="text-[10px] uppercase tracking-widest text-muted-foreground">{g.label}</span>
+              <select value={sel[g.key] ?? ''} onChange={e => setSel(v => ({ ...v, [g.key]: e.target.value }))}
+                className={cn('input-club py-1.5 pr-8 text-xs bg-club-verde-medio cursor-pointer', sel[g.key] && 'border-club-dorado/60 text-club-dorado')}>
+                <option value="">Todos</option>
+                {g.opciones.map(o => (
+                  <option key={o.value} value={o.value}>
+                    {o.label} ({socios.filter(x => x.rol === 'socio' && o.cumple(x, actividad[x.id])).length})
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <div className="flex items-center gap-2 ml-auto">
+            <button onClick={() => setSel(esCompletos ? {} : COMPLETOS)}
+              className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors',
+                esCompletos ? 'bg-club-dorado text-club-verde border-club-dorado' : 'border-club-dorado/40 text-club-dorado hover:bg-club-dorado/10')}>
+              Completos 100%
+            </button>
+            {hayFiltros && (
+              <button onClick={() => setSel({})} className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground">
+                Limpiar
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {tipo === 'socios' && hayFiltros && (
+        <p className="text-xs text-muted-foreground -mt-2">{filtered.length} socio{filtered.length === 1 ? '' : 's'} con estos filtros</p>
+      )}
 
       {filtered.length === 0 ? (
         <div className="glass-card p-16 text-center">
@@ -1023,7 +1067,6 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false, f
       ) : (
         <div className="space-y-2">
           {filtered.map(socio => {
-            const rep = REPROCANN_LABEL[estadoEfectivoReprocann(socio.reprocann_estado, socio.reprocann_vencimiento)] ?? REPROCANN_LABEL.pendiente;
             const est = ESTADO_LABEL[socio.estado] ?? ESTADO_LABEL.activo;
             return (
               <button
@@ -1048,7 +1091,6 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false, f
                   ) : (
                     <>
                       <span className="hidden sm:contents">
-                        <Badge text={rep.label} color={rep.color} />
                         <Badge text={est.label} color={est.color} />
                       </span>
                       {/* Ubicación validada en Google Maps */}
@@ -1281,29 +1323,26 @@ function CrearUsuarioModal({ onClose }: { onClose: () => void }) {
 
 function SemaforoSocio({ socio }: { socio: Profile }) {
   type Semaforo = 'ok' | 'pendiente' | 'falta';
-  const datosOk    = Boolean(socio.dni?.trim() && socio.telefono?.trim() && socio.direccion?.trim());
+  const datosOk    = pasosSocio(socio).perfil;
   const terminosOk = Boolean(socio.terminos_aceptados_at);
   const tiendaOk   = socio.compra_habilitada;
 
-  // REPROCANN: verde aprobado y vigente; amarillo si subió certificado y
-  // el club todavía no lo revisó; rojo sin certificado, deshabilitado o vencido
+  // REPROCANN (sin revisión del club): verde cargado o aprobado; rojo sin cargar, deshabilitado o vencido
   const repEstado = estadoEfectivoReprocann(socio.reprocann_estado, socio.reprocann_vencimiento);
   const rep: Semaforo =
-    repEstado === 'aprobado' ? 'ok'
-    : repEstado === 'pendiente' && socio.reprocann_certificado_path ? 'pendiente'
+    repEstado === 'aprobado' || (repEstado === 'pendiente' && socio.reprocann_certificado_path) ? 'ok'
     : 'falta';
   const repLabel =
-    rep === 'ok' ? 'REPROCANN aprobado'
-    : rep === 'pendiente' ? 'Certificado subido, pendiente de revisión'
+    rep === 'ok' ? 'REPROCANN cargado'
     : repEstado === 'vencido' ? 'REPROCANN vencido'
     : repEstado === 'rechazado' ? 'REPROCANN deshabilitado'
     : 'Sin certificado REPROCANN';
 
   const items: { estado: Semaforo; Icono: typeof User; label: string }[] = [
-    { estado: datosOk ? 'ok' : 'falta',    Icono: User,       label: datosOk ? 'Datos personales completos' : 'Faltan datos personales (DNI, teléfono o dirección)' },
+    { estado: datosOk ? 'ok' : 'falta',    Icono: User,       label: datosOk ? 'Perfil completo, dirección validada' : 'Perfil incompleto (DNI, teléfono o dirección validada)' },
     { estado: rep,                         Icono: FileText,   label: repLabel },
     { estado: terminosOk ? 'ok' : 'falta', Icono: ScrollText, label: terminosOk ? 'Términos aceptados' : 'Términos sin aceptar' },
-    { estado: tiendaOk ? 'ok' : 'falta',   Icono: Store,      label: tiendaOk ? 'Tienda habilitada' : 'Tienda deshabilitada' },
+    { estado: tiendaOk ? 'ok' : 'falta',   Icono: Store,      label: tiendaOk ? 'Puede pedir' : 'Todavía no puede pedir' },
   ];
 
   const color: Record<Semaforo, string> = {

@@ -60,7 +60,6 @@ function MetricCard({ label, valor, icon, href, alerta }: MetricCardProps) {
 
 interface Props {
   metricas:  MetricasAdmin;
-  pendientes: Array<{ id: string; nombre: string; reprocann_estado: string; created_at: string }>;
   porVencer:  Array<{ id: string; nombre: string; reprocann_vencimiento: string | null }>;
   porAprobar:  PedidoResumen[];
   porEntregar: PedidoResumen[];
@@ -128,7 +127,7 @@ function ListaPedidos({ titulo, icono, pedidos, vacio, count, href = '/admin/ped
   );
 }
 
-export function AdminDashboardClient({ metricas, pendientes, porVencer, porAprobar, porEntregar, porArmar, porArmarCount, consultasPendientes, tareas = null }: Props) {
+export function AdminDashboardClient({ metricas, porVencer, porAprobar, porEntregar, porArmar, porArmarCount, consultasPendientes, tareas = null }: Props) {
   return (
     <motion.div variants={stagger} initial="hidden" animate="visible" className="space-y-6">
 
@@ -294,48 +293,6 @@ export function AdminDashboardClient({ metricas, pendientes, porVencer, porAprob
           </div>
         </motion.div>
       )}
-
-      {/* Documentación pendiente de revisión */}
-      <motion.div variants={fadeUp} className="glass-card p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-avigea text-xl text-foreground flex items-center gap-2">
-            <Clock className="w-5 h-5 text-club-dorado" />
-            Documentación pendiente de revisión
-          </h2>
-          <Link href="/admin/socios" className="text-club-dorado text-sm hover:text-club-dorado-claro transition-colors flex items-center gap-1">
-            Ver todos <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        {pendientes.length === 0 ? (
-          <p className="text-muted-foreground text-sm text-center py-6">
-            No hay documentación pendiente de revisión.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {pendientes.map((socio) => (
-              <Link
-                key={socio.id}
-                href={`/admin/socios?socio=${socio.id}`}
-                className="flex items-center justify-between px-4 py-3 rounded-xl bg-club-verde-claro/15 hover:bg-club-verde-claro/25 border border-transparent hover:border-club-dorado/20 transition-all duration-200 group"
-              >
-                <div>
-                  <p className="text-foreground text-sm font-semibold">{socio.nombre}</p>
-                  <p className="text-muted-foreground text-xs mt-0.5">
-                    Cargado {formatFecha(socio.created_at)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="badge-reprocann-pendiente px-2.5 py-1 rounded-full text-xs font-medium">
-                    Pendiente
-                  </span>
-                  <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-club-dorado transition-colors" />
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </motion.div>
 
     </motion.div>
   );

@@ -60,20 +60,12 @@ export default async function AdminDashboardPage() {
   `;
 
   const [
-    { data: pendientes },
     { data: porVencer },
     { data: porAprobar },
     { data: porEntregar },
     { data: porArmar },
     { count: porArmarCount },
   ] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('id, nombre, reprocann_estado, created_at')
-      .eq('reprocann_estado', 'pendiente')
-      .eq('rol', 'socio')
-      .order('created_at', { ascending: false })
-      .limit(5),
     supabase
       .from('profiles')
       .select('id, nombre, reprocann_vencimiento')
@@ -128,7 +120,6 @@ export default async function AdminDashboardPage() {
     <AdminDashboardClient
       metricas={metricas}
       tareas={tareas}
-      pendientes={pendientes ?? []}
       porVencer={porVencer ?? []}
       porAprobar={(porAprobar as any[]) ?? []}
       porEntregar={(porEntregar as any[]) ?? []}
