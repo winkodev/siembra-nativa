@@ -11,7 +11,7 @@ export default async function AdminSociosPage() {
 
   const supabase = createClient();
   // Todos los perfiles: socios y admins (el client los separa por rol)
-  const [{ data: socios }, { data: franjas }, { data: asignadas }, usuarios, { data: pedidos }] = await Promise.all([
+  const [{ data: socios }, { data: franjas }, { data: asignadas }, usuarios, { data: pedidos }, { data: zonas }] = await Promise.all([
     supabase.from('profiles').select('*').order('fecha_alta', { ascending: false }),
     supabase.from('franjas_horarias').select('*').eq('activa', true).order('created_at'),
     supabase.from('socio_franjas').select('socio_id, franja_id'),
@@ -19,7 +19,15 @@ export default async function AdminSociosPage() {
     createServiceClient().auth.admin.listUsers({ perPage: 1000 }),
     // Pedidos hechos por cada socio (sin cancelados ni manuales)
     supabase.from('pedidos').select('socio_id').neq('estado', 'cancelado').eq('manual', false),
+    supabase.from('zonas').select('nombre, provincias, partidos, orden').order('orden').order('nombre'),
   ]);
+  // Zona de entrega de cada socio (mismo criterio que zona_de_socio en la base)
+  const zonaSocio: Record<string, string> = {};
+  for (const s of (socios ?? []) as Profile[]) {
+    if (!s.direccion_validada_at) continue;
+    const z = (zonas ?? []).find(z => (s.provincia && z.provincias.includes(s.provincia)) || (s.partido && z.partidos.some((p: string) => p.toLowerCase() === s.partido!.toLowerCase())));
+    zonaSocio[s.id] = z ? z.nombre : s.partido ? `Fuera de zona (${s.partido})` : 'Sin ubicar';
+  }
   const actividad: Record<string, { ultimoIngreso: string | null; pedidos: number }> = {};
   for (const u of usuarios.data?.users ?? []) actividad[u.id] = { ultimoIngreso: u.last_sign_in_at ?? null, pedidos: 0 };
   for (const p of pedidos ?? []) (actividad[p.socio_id] ??= { ultimoIngreso: null, pedidos: 0 }).pedidos++;
@@ -29,6 +37,6 @@ export default async function AdminSociosPage() {
 
   return (
     <AdminSociosClient socios={(socios as Profile[]) ?? []} superadmin={Boolean(profile.superadmin)}
-      franjas={(franjas as FranjaHoraria[]) ?? []} franjasSocio={franjasSocio} actividad={actividad} />
+      franjas={(franjas as FranjaHoraria[]) ?? []} franjasSocio={franjasSocio} actividad={actividad} zonaSocio={zonaSocio} />
   );
 }

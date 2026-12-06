@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { partidoDe } from '@/lib/georef';
 import { revalidatePath } from 'next/cache';
 import { registrarActividadSocio } from '@/lib/audit';
 import { z } from 'zod';
@@ -80,6 +81,8 @@ export async function guardarPerfil(
   datos.longitud              = validada ? parseFloat(longitud!) : null;
   datos.direccion_normalizada = validada ? direccion_normalizada : null;
   datos.direccion_validada_at = validada ? new Date().toISOString() : null;
+  // Partido de la dirección, para la zona de entrega (si Georef no responde, queda sin ubicar)
+  datos.partido = validada ? (await partidoDe(datos.latitud as number, datos.longitud as number))?.partido ?? null : null;
 
   const { error } = await supabase
     .from('profiles')

@@ -81,6 +81,7 @@ export const ACCION_LABEL: Record<string, string> = {
   libro_actas_inscripto:      'Marcó al socio como inscripto en el libro de actas',
   libro_actas_quitado:        'Quitó al socio del libro de actas',
   franjas_socio:              'Cambió las franjas de entrega del socio',
+  validar_direccion_socio:    'Validó la dirección de un socio',
   agregar_nota:          'Agregó una nota de socio',
   ver_certificado:       'Vio un certificado REPROCANN',
   ver_comprobante_pago:  'Vio un comprobante de pago',

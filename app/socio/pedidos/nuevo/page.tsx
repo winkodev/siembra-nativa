@@ -36,8 +36,9 @@ export default function NuevoPedidoPage() {
   // Datos del club: franjas activas, config de envío/comprobante y dirección del socio
   const [franjas, setFranjas]   = useState<FranjaHoraria[]>([]);
   const [franjaId, setFranjaId] = useState<string | null>(null);
-  // Franjas habilitadas para este socio por su zona (vacío = todas)
-  const [permitidas, setPermitidas] = useState<string[]>([]);
+  // Franjas que puede elegir según su zona o su ficha (null = todas; [] = fuera de zona)
+  const [permitidas, setPermitidas] = useState<string[] | null>(null);
+  const [zona, setZona] = useState<string | null>(null);
   const [fechaEntrega, setFechaEntrega] = useState<string | null>(null);   // YYYY-MM-DD
   const [bloqueos, setBloqueos] = useState<{ fecha: string; franja_id: string | null }[]>([]);
   const [anticipacionHoras, setAnticipacionHoras] = useState(48);
@@ -65,9 +66,9 @@ export default function NuevoPedidoPage() {
     supabase.from('franjas_horarias').select('*').order('created_at')
       .then(({ data }) => setFranjas((data as FranjaHoraria[]) ?? []));
 
-    // La RLS devuelve solo las del socio
-    supabase.from('socio_franjas').select('franja_id')
-      .then(({ data }) => setPermitidas((data ?? []).map(r => r.franja_id)));
+    // La base decide: franjas marcadas en su ficha, las de su zona o todas
+    supabase.rpc('mis_franjas')
+      .then(({ data }) => { if (data) { setPermitidas(data.franjas); setZona(data.zona); } });
 
     // Días o franjas sin entregas (vacaciones, feriados): no se ofrecen
     supabase.from('fechas_bloqueadas').select('fecha, franja_id')
@@ -133,7 +134,7 @@ export default function NuevoPedidoPage() {
       for (const f of franjas) {
         if (!f.activa || !(f.dias_semana ?? []).includes(d.getDay())) continue;
         // Fuera de las franjas de su zona: no se ofrece
-        if (permitidas.length > 0 && !permitidas.includes(f.id)) continue;
+        if (permitidas && !permitidas.includes(f.id)) continue;
         // Bloqueado por el club (vacaciones, feriado): no aparece
         if (estaBloqueada(bloqueos, fecha, f.id)) continue;
         const [h, m] = f.hora_desde.split(':').map(Number);
@@ -309,7 +310,10 @@ export default function NuevoPedidoPage() {
             <CalendarClock className="w-4 h-4 text-club-dorado" />
             Día y horario de entrega *
           </label>
-          {opcionesEntrega.length === 0 ? (
+          {zona && <p className="text-xs text-muted-foreground">Horarios para tu zona: {zona}</p>}
+          {permitidas && permitidas.length === 0 ? (
+            <p className="text-amber-300 text-sm">Tu dirección queda fuera de nuestras zonas de entrega. Escribinos por WhatsApp para coordinar.</p>
+          ) : opcionesEntrega.length === 0 ? (
             <p className="text-muted-foreground text-sm">Las franjas de entrega todavía no tienen días asignados. Contactá al club.</p>
           ) : (
             <div className="flex flex-wrap gap-2">

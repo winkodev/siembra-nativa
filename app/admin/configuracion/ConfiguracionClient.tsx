@@ -4,8 +4,9 @@ import { useState, useMemo, useTransition } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Settings, MapPin, Plus, Pencil, Trash2, ToggleLeft, ToggleRight, X, Loader2, Check,
-  SlidersHorizontal, CalendarClock, Landmark, Mail,
+  SlidersHorizontal, CalendarClock, Landmark, Mail, Map,
 } from 'lucide-react';
+import { ZonasTab, type ZonaConFranjas } from './ZonasTab';
 import { EVENTOS_AVISO, PROVEEDORES_EMAIL, type ProveedorEmail, type ClaveSecretoEmail } from '@/lib/avisos';
 import { cn, formatFecha, formatFranja, labelDias, DIAS_CORTOS } from '@/lib/utils';
 import {
@@ -21,6 +22,7 @@ const tabs = [
   { id: 'general',     label: 'General',     icon: <SlidersHorizontal className="w-4 h-4" /> },
   { id: 'horarios',    label: 'Horarios',    icon: <CalendarClock className="w-4 h-4" /> },
   { id: 'ubicaciones', label: 'Ubicaciones', icon: <MapPin className="w-4 h-4" /> },
+  { id: 'zonas',       label: 'Zonas',       icon: <Map className="w-4 h-4" /> },
 ];
 // Solo la ve el superadmin: alias / CBU donde transfieren los socios
 const tabPagos = { id: 'pagos', label: 'Pagos', icon: <Landmark className="w-4 h-4" /> };
@@ -41,10 +43,12 @@ interface Props {
   proveedoresEmail: { resend: boolean; gmail: boolean };
   // Qué credenciales están cargadas (env o tabla); nunca el valor
   credencialesEmail: Record<ClaveSecretoEmail, boolean>;
+  zonas:       ZonaConFranjas[];          // zonas de entrega con sus franjas
+  sinUbicar:   number;                    // socios con dirección validada sin partido calculado
 }
 
 
-export function ConfiguracionClient({ ubicaciones, franjas, bloqueos, pedidosPorFecha, config, superadmin, proveedoresEmail, credencialesEmail }: Props) {
+export function ConfiguracionClient({ ubicaciones, franjas, bloqueos, pedidosPorFecha, config, superadmin, proveedoresEmail, credencialesEmail, zonas, sinUbicar }: Props) {
   const [tab, setTab] = useState('general');
   const tabsVisibles = superadmin ? [...tabs, tabAvisos, tabPagos] : [...tabs, tabAvisos];
 
@@ -83,6 +87,7 @@ export function ConfiguracionClient({ ubicaciones, franjas, bloqueos, pedidosPor
       {tab === 'general'     && <GeneralTab config={config} />}
       {tab === 'horarios'    && <FranjasTab franjas={franjas} config={config} superadmin={superadmin} bloqueos={bloqueos} pedidosPorFecha={pedidosPorFecha} />}
       {tab === 'ubicaciones' && <UbicacionesTab ubicaciones={ubicaciones} />}
+      {tab === 'zonas'       && <ZonasTab zonas={zonas} franjas={franjas} sinUbicar={sinUbicar} />}
       {tab === 'avisos' && <AvisosTab config={config} proveedores={proveedoresEmail} credenciales={credencialesEmail} superadmin={superadmin} />}
       {tab === 'pagos' && superadmin && <PagosTab config={config} />}
     </div>

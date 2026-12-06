@@ -28,6 +28,7 @@ import {
   marcarLibroActas,
   guardarFranjasSocio,
 } from '@/app/actions/socios';
+import { ValidarDireccionModal } from './ValidarDireccionModal';
 import { crearUsuario, cambiarPasswordAdmin, regenerarPasswordTemporal, cambiarRolUsuario, eliminarUsuario, editarCuentaUsuario, type ModoAlta } from '@/app/actions/usuarios';
 
 type LoadingKey = `reprocann-${string}` | `estado-${string}` | `tienda-${string}` | `notas-${string}` | `cert-${string}` | `rol-${string}` | `libro-${string}`;
@@ -46,6 +47,7 @@ interface Props {
   franjas: FranjaHoraria[];                 // franjas de entrega activas
   franjasSocio: Record<string, string[]>;   // habilitadas por socio (sin entrada = todas)
   actividad: Record<string, Actividad>;     // último ingreso y pedidos hechos por socio
+  zonaSocio: Record<string, string>;        // zona de entrega según la dirección validada
 }
 
 // Dirección validada con el autocompletado (tiene coordenadas para Google Maps)
@@ -76,7 +78,8 @@ const ESTADO_LABEL: Record<string, { label: string; color: string }> = {
 // Perfil completo = DNI, teléfono y dirección validada.
 type Actividad = { ultimoIngreso: string | null; pedidos: number };
 type Cumple = (s: Profile, a: Actividad | undefined) => boolean;
-const GRUPOS: { key: string; label: string; opciones: { value: string; label: string; cumple: Cumple }[] }[] = [
+type Grupo = { key: string; label: string; opciones: { value: string; label: string; cumple: Cumple }[] };
+const GRUPOS: Grupo[] = [
   { key: 'estado', label: 'Estado', opciones: [
     { value: 'pueden',    label: 'Pueden pedir',    cumple: s => s.compra_habilitada },
     { value: 'falta',     label: 'Les falta algo',  cumple: s => s.estado === 'activo' && !s.compra_habilitada },
@@ -103,8 +106,8 @@ const GRUPOS: { key: string; label: string; opciones: { value: string; label: st
 ];
 // Atajo: perfil completo, términos y REPROCANN cargado
 const COMPLETOS: Record<string, string> = { perfil: 'completo', terminos: 'si', reprocann: 'si' };
-const cumpleTodos = (sel: Record<string, string>, s: Profile, a: Actividad | undefined) =>
-  GRUPOS.every(g => !sel[g.key] || g.opciones.find(o => o.value === sel[g.key])!.cumple(s, a));
+const cumpleTodos = (grupos: Grupo[], sel: Record<string, string>, s: Profile, a: Actividad | undefined) =>
+  grupos.every(g => !sel[g.key] || g.opciones.find(o => o.value === sel[g.key])!.cumple(s, a));
 
 function Badge({ text, color }: { text: string; color: string }) {
   return (
@@ -124,6 +127,7 @@ function SocioDrawer({
   franjas,
   franjasIniciales,
   onFranjas,
+  zona,
 }: {
   socio: Profile;
   onClose: (updated?: Profile, eliminado?: boolean) => void;
@@ -131,7 +135,10 @@ function SocioDrawer({
   franjas: FranjaHoraria[];
   franjasIniciales: string[];
   onFranjas: (ids: string[]) => void;
+  zona: string | null;   // null = dirección sin validar
 }) {
+  // Validar la dirección desde el admin (buscador de Georef)
+  const [validando, setValidando] = useState(false);
   // Franjas de entrega habilitadas (ninguna marcada = todas)
   const [franjasSel, setFranjasSel] = useState<string[]>(franjasIniciales);
   const [franjasMsg, setFranjasMsg] = useState<string | null>(null);
@@ -458,10 +465,16 @@ function SocioDrawer({
                     {socio.indicaciones_entrega && (
                       <span className="block text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap">Indicaciones: {socio.indicaciones_entrega}</span>
                     )}
-                    {socio.direccion_validada_at && (
-                      <span className="flex items-center gap-1 text-emerald-400 text-xs mt-0.5">
+                    {socio.direccion_validada_at ? (
+                      <span className="flex items-center gap-2 text-emerald-400 text-xs mt-0.5">
                         <Check className="w-3 h-3" /> Dirección validada
+                        <button onClick={() => setValidando(true)} className="text-muted-foreground hover:text-foreground underline underline-offset-2">Cambiar</button>
                       </span>
+                    ) : (
+                      <button onClick={() => setValidando(true)}
+                        className="mt-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold bg-club-dorado/15 border border-club-dorado/30 text-club-dorado hover:bg-club-dorado/25">
+                        <MapPin className="w-3 h-3" /> Validar dirección
+                      </button>
                     )}
                     {socio.latitud && socio.longitud && (
                       <a
@@ -651,6 +664,10 @@ function SocioDrawer({
             </div>
           </section>
 
+          {validando && (
+            <ValidarDireccionModal socio={socio} onClose={() => setValidando(false)} onValidada={d => setSocio(s => ({ ...s, ...d }))} />
+          )}
+
           {/* Franjas de entrega habilitadas según la zona del socio */}
           {socio.rol === 'socio' && franjas.length > 0 && (
             <section className="space-y-2">
@@ -659,7 +676,12 @@ function SocioDrawer({
               </p>
               <div className="rounded-xl bg-white/5 p-3 space-y-2">
                 <p className="text-xs text-muted-foreground">
-                  {franjasSel.length === 0 ? 'Sin marcar ninguna: puede elegir todas.' : 'Solo puede pedir en las marcadas.'}
+                  Zona: <span className="text-foreground">{zona ?? 'dirección sin validar'}</span>.{' '}
+                  {franjasSel.length > 0 ? 'Marcadas a mano: solo puede pedir en esas.'
+                    : !zona ? 'Sin marcar: puede elegir todas.'
+                    : zona.startsWith('Fuera') ? 'Sin marcar: no puede elegir ninguna.'
+                    : zona === 'Sin ubicar' ? 'Sin marcar: puede elegir todas hasta que se ubique.'
+                    : 'Sin marcar: usa las de su zona.'}
                 </p>
                 {franjas.map(f => (
                   <label key={f.id} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
@@ -926,7 +948,7 @@ function SocioDrawer({
 // ------------------------------------------------------------------
 // Página principal
 // ------------------------------------------------------------------
-export function AdminSociosClient({ socios: initialSocios, superadmin = false, franjas, franjasSocio: franjasIniciales, actividad }: Props) {
+export function AdminSociosClient({ socios: initialSocios, superadmin = false, franjas, franjasSocio: franjasIniciales, actividad, zonaSocio }: Props) {
   const [franjasSocio, setFranjasSocio] = useState(franjasIniciales);
   const [socios, setSocios] = useState<Profile[]>(initialSocios);
   const [selected, setSelected] = useState<Profile | null>(null);
@@ -934,6 +956,12 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false, f
   const [tipo, setTipo] = useState<'socios' | 'admins'>('socios');
   const [sel, setSel] = useState<Record<string, string>>({});
   const hayFiltros = Object.values(sel).some(Boolean);
+  // Filtro de zona: las zonas que aparecen en los socios (fuera de zona, todas juntas)
+  const grupos = useMemo<Grupo[]>(() => {
+    const zonaDe = (id: string) => { const z = zonaSocio[id] ?? 'Dirección sin validar'; return z.startsWith('Fuera de zona') ? 'Fuera de zona' : z; };
+    const nombres = Array.from(new Set(socios.filter(x => x.rol === 'socio').map(x => zonaDe(x.id)))).sort();
+    return [...GRUPOS, { key: 'zona', label: 'Zona', opciones: nombres.map(n => ({ value: n, label: n, cumple: (x: Profile) => zonaDe(x.id) === n })) }];
+  }, [socios, zonaSocio]);
   const esCompletos = Object.keys(COMPLETOS).every(k => sel[k] === COMPLETOS[k]) && Object.keys(sel).filter(k => sel[k]).length === 3;
   const [modalCrear, setModalCrear] = useState(false);
   const [modalCupon, setModalCupon] = useState(false);
@@ -970,14 +998,14 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false, f
         if (s.rol !== 'admin') return false;
       } else {
         if (s.rol !== 'socio') return false;
-        if (!cumpleTodos(sel, s, actividad[s.id])) return false;
+        if (!cumpleTodos(grupos, sel, s, actividad[s.id])) return false;
       }
       return !q
         || s.nombre.toLowerCase().includes(q)
         || (s.email ?? '').toLowerCase().includes(q)
         || (s.dni ?? '').includes(q);
     });
-  }, [socios, search, tipo, sel, actividad]);
+  }, [socios, search, tipo, sel, actividad, grupos]);
 
   const totalSocios = socios.filter(s => s.rol === 'socio').length;
 
@@ -1025,7 +1053,7 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false, f
       {/* Filtros de socios: uno por criterio, combinables */}
       {tipo === 'socios' && (
         <div className="glass-card rounded-xl p-3 flex flex-wrap items-end gap-3">
-          {GRUPOS.map(g => (
+          {grupos.map(g => (
             <label key={g.key} className="flex flex-col gap-1">
               <span className="text-[10px] uppercase tracking-widest text-muted-foreground">{g.label}</span>
               <select value={sel[g.key] ?? ''} onChange={e => setSel(v => ({ ...v, [g.key]: e.target.value }))}
@@ -1116,7 +1144,7 @@ export function AdminSociosClient({ socios: initialSocios, superadmin = false, f
       {/* key por socio: evita que estado sensible (contraseña generada) persista al cambiar de socio */}
       {selected && (
         <SocioDrawer key={selected.id} socio={selected} onClose={handleClose} superadmin={superadmin}
-          franjas={franjas} franjasIniciales={franjasSocio[selected.id] ?? []}
+          franjas={franjas} franjasIniciales={franjasSocio[selected.id] ?? []} zona={zonaSocio[selected.id] ?? null}
           onFranjas={ids => setFranjasSocio(m => ({ ...m, [selected.id]: ids }))} />
       )}
       {modalCrear && <CrearUsuarioModal onClose={() => setModalCrear(false)} />}

@@ -1,10 +1,12 @@
 'use server';
 
 import { createClient, createServiceClient } from '@/lib/supabase/server';
+import { partidoDe } from '@/lib/georef';
+import { buscarCodigoPostal } from '@/app/actions/geo';
 import { revalidatePath } from 'next/cache';
 import { registrarAccion } from '@/lib/audit';
 import { extraerVencimientoReprocann } from '@/lib/reprocann/extraerVencimiento';
-import type { ActionResponse, FichaSocio, SocioNota, TipoNotaSocio } from '@/lib/types/database';
+import type { ActionResponse, FichaSocio, Profile, SocioNota, TipoNotaSocio } from '@/lib/types/database';
 
 // Verifica que el usuario sea admin y devuelve su ID
 async function verificarAdmin(): Promise<string | null> {
@@ -270,6 +272,75 @@ export async function leerVencimientoCertificado(socioId: string): Promise<Actio
   // Acceso a documento sensible: queda auditado igual que "ver certificado"
   await registrarAccion(createClient(), 'ver_certificado', 'reprocann_certificado', { path, motivo: 'leer_vencimiento' }, socioId);
   return { ok: true, data: { vencimiento: res.vencimiento } };
+}
+
+// Admin: deja validada la dirección del socio con la opción elegida en Georef.
+// Calcula código postal y partido (zona). Piso e indicaciones no se tocan.
+export type DireccionValidada = { direccion: string; localidad: string; provincia: string; normalizada: string; lat: number; lon: number };
+export async function validarDireccionSocio(socioId: string, d: DireccionValidada): Promise<ActionResponse<Partial<Profile>>> {
+  const adminId = await verificarAdmin();
+  if (!adminId) return { ok: false, error: 'No autorizado' };
+  if (!d.direccion.trim() || !isFinite(d.lat) || !isFinite(d.lon)) return { ok: false, error: 'Dirección inválida' };
+
+  const [postal, ubic] = await Promise.all([buscarCodigoPostal(d.lat, d.lon), partidoDe(d.lat, d.lon)]);
+  const datos: Partial<Profile> = {
+    direccion: d.direccion.trim(), localidad: d.localidad || null, provincia: d.provincia || null,
+    direccion_normalizada: d.normalizada, latitud: d.lat, longitud: d.lon,
+    direccion_validada_at: new Date().toISOString(), partido: ubic?.partido ?? null,
+    ...(postal ? { codigo_postal: postal } : {}),
+  };
+  const { data, error } = await createServiceClient().from('profiles').update(datos).eq('id', socioId).select('*').single();
+  if (error || !data) return { ok: false, error: 'Error al guardar la dirección' };
+
+  await registrarAccion(createClient(), 'validar_direccion_socio', 'socios', { direccion: d.normalizada }, socioId);
+  revalidatePath('/admin/socios');
+  // Devuelve el perfil actualizado (incluida la tienda, que recalcula la base)
+  return { ok: true, data: data as Profile };
+}
+
+// Coordenadas de lo que pega el admin: "-34.6, -58.4" o un link de Google Maps (también los cortos)
+async function coordenadasDe(texto: string): Promise<{ lat: number; lon: number } | null> {
+  let t = texto.trim();
+  // Link corto (maps.app.goo.gl): se sigue la redirección para ver el link completo
+  if (/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl)\//.test(t)) {
+    try { t = (await fetch(t, { redirect: 'follow', signal: AbortSignal.timeout(6000) })).url; } catch { return null; }
+  }
+  try { t = decodeURIComponent(t); } catch { /* texto con % suelto: se usa tal cual */ }
+  const patrones = [/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /@(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /[?&](?:q|query|ll)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/];
+  for (const p of patrones) {
+    const m = t.match(p);
+    if (m) return { lat: parseFloat(m[1]), lon: parseFloat(m[2]) };
+  }
+  return null;
+}
+
+// Admin: valida la dirección con un punto marcado a mano (Google Maps), para calles que Georef no conoce.
+// La dirección escrita por el socio queda igual; se agregan coordenadas, partido, provincia y CP.
+export async function validarDireccionPorPunto(socioId: string, texto: string): Promise<ActionResponse<Partial<Profile>>> {
+  const adminId = await verificarAdmin();
+  if (!adminId) return { ok: false, error: 'No autorizado' };
+  const punto = await coordenadasDe(texto);
+  if (!punto) return { ok: false, error: 'No reconozco esas coordenadas. Pegá algo como -34.60, -58.38 o el link de Google Maps' };
+  const ubic = await partidoDe(punto.lat, punto.lon);
+  if (!ubic) return { ok: false, error: 'Ese punto no está en Argentina o Georef no respondió. Probá de nuevo' };
+
+  const service = createServiceClient();
+  const { data: actual } = await service.from('profiles').select('direccion').eq('id', socioId).single();
+  if (!actual?.direccion?.trim()) return { ok: false, error: 'El socio no tiene calle y número cargados' };
+  const postal = await buscarCodigoPostal(punto.lat, punto.lon);
+  const localidad = ubic.municipio ?? ubic.partido;
+  const datos: Partial<Profile> = {
+    localidad, provincia: ubic.provincia, partido: ubic.partido,
+    direccion_normalizada: `${actual.direccion}, ${localidad}, ${ubic.provincia}`,
+    latitud: punto.lat, longitud: punto.lon, direccion_validada_at: new Date().toISOString(),
+    ...(postal ? { codigo_postal: postal } : {}),
+  };
+  const { data, error } = await service.from('profiles').update(datos).eq('id', socioId).select('*').single();
+  if (error || !data) return { ok: false, error: 'Error al guardar la dirección' };
+
+  await registrarAccion(createClient(), 'validar_direccion_socio', 'socios', { punto: `${punto.lat},${punto.lon}`, manual: true }, socioId);
+  revalidatePath('/admin/socios');
+  return { ok: true, data: data as Profile };
 }
 
 // Admin: franjas de entrega habilitadas para el socio (vacío = todas)

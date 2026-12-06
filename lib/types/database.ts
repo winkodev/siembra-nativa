@@ -31,6 +31,7 @@ export interface Profile {
   direccion: string | null;
   piso_depto: string | null;
   indicaciones_entrega: string | null;  // texto libre del socio: timbre, referencias, horarios
+  partido: string | null;               // partido o comuna de la dirección validada (zona de entrega)
   localidad: string | null;
   provincia: string | null;
   codigo_postal: string | null;
@@ -184,6 +185,16 @@ export interface PedidoConItems extends Pedido {
 export type CategoriaProducto = 'aceite' | 'merchandising' | 'otro';
 
 // Franja horaria de retiro de pedidos (ej: Sábados 09:00–18:00)
+// Zona de entrega: provincias completas y/o partidos, con sus franjas (zona_franjas)
+export interface Zona {
+  id: string;
+  nombre: string;
+  provincias: string[];
+  partidos: string[];
+  orden: number;
+  created_at: string;
+}
+
 export interface FranjaHoraria {
   id: string;
   dia: string;
@@ -555,6 +566,18 @@ export interface Database {
         Update: Partial<Omit<Anuncio, 'id' | 'created_at'>>;
         Relationships: [];
       };
+      zonas: {
+        Row: Zona;
+        Insert: Partial<Omit<Zona, 'id' | 'created_at'>> & { nombre: string };
+        Update: Partial<Omit<Zona, 'id' | 'created_at'>>;
+        Relationships: [];
+      };
+      zona_franjas: {
+        Row: { zona_id: string; franja_id: string };
+        Insert: { zona_id: string; franja_id: string };
+        Update: Partial<{ zona_id: string; franja_id: string }>;
+        Relationships: [];
+      };
       socio_franjas: {
         Row: { socio_id: string; franja_id: string };
         Insert: { socio_id: string; franja_id: string };
@@ -643,6 +666,7 @@ export interface Database {
       };
       anular_pago_personal: { Args: { p_pago_id: string }; Returns: void };
       objetivo_reposicion: { Args: Record<string, never>; Returns: ReposicionGenetica[] };
+      mis_franjas: { Args: Record<string, never>; Returns: { franjas: string[] | null; zona: string | null } };
       ganancia_flores: {
         Args: { p_desde: string; p_hasta: string; p_estados: string[] };
         Returns: GananciaFlores;
