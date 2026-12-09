@@ -276,13 +276,14 @@ export async function leerVencimientoCertificado(socioId: string): Promise<Actio
 
 // Admin: deja validada la dirección del socio con la opción elegida en Georef.
 // Calcula código postal y partido (zona). Piso e indicaciones no se tocan.
-export type DireccionValidada = { direccion: string; localidad: string; provincia: string; normalizada: string; lat: number; lon: number };
+export type DireccionValidada = { direccion: string; localidad: string; provincia: string; normalizada: string; lat: number; lon: number; codigoPostal?: string | null };
 export async function validarDireccionSocio(socioId: string, d: DireccionValidada): Promise<ActionResponse<Partial<Profile>>> {
   const adminId = await verificarAdmin();
   if (!adminId) return { ok: false, error: 'No autorizado' };
   if (!d.direccion.trim() || !isFinite(d.lat) || !isFinite(d.lon)) return { ok: false, error: 'Dirección inválida' };
 
-  const [postal, ubic] = await Promise.all([buscarCodigoPostal(d.lat, d.lon), partidoDe(d.lat, d.lon)]);
+  const ubic = await partidoDe(d.lat, d.lon);
+  const postal = d.codigoPostal ?? ubic?.codigoPostal ?? await buscarCodigoPostal(d.lat, d.lon);
   const datos: Partial<Profile> = {
     direccion: d.direccion.trim(), localidad: d.localidad || null, provincia: d.provincia || null,
     direccion_normalizada: d.normalizada, latitud: d.lat, longitud: d.lon,
@@ -322,12 +323,12 @@ export async function validarDireccionPorPunto(socioId: string, texto: string): 
   const punto = await coordenadasDe(texto);
   if (!punto) return { ok: false, error: 'No reconozco esas coordenadas. Pegá algo como -34.60, -58.38 o el link de Google Maps' };
   const ubic = await partidoDe(punto.lat, punto.lon);
-  if (!ubic) return { ok: false, error: 'Ese punto no está en Argentina o Georef no respondió. Probá de nuevo' };
+  if (!ubic) return { ok: false, error: 'No pude ubicar ese punto en Argentina. Revisá las coordenadas o probá de nuevo en un minuto' };
 
   const service = createServiceClient();
   const { data: actual } = await service.from('profiles').select('direccion').eq('id', socioId).single();
   if (!actual?.direccion?.trim()) return { ok: false, error: 'El socio no tiene calle y número cargados' };
-  const postal = await buscarCodigoPostal(punto.lat, punto.lon);
+  const postal = ubic.codigoPostal ?? await buscarCodigoPostal(punto.lat, punto.lon);
   const localidad = ubic.municipio ?? ubic.partido;
   const datos: Partial<Profile> = {
     localidad, provincia: ubic.provincia, partido: ubic.partido,

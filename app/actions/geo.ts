@@ -1,5 +1,7 @@
 'use server';
 
+import { buscarDirecciones, type DireccionEncontrada } from '@/lib/georef';
+
 // Georef (Estado argentino) valida la calle pero no devuelve código
 // postal. Se completa por reverse geocoding contra Nominatim/OSM,
 // desde el servidor para identificar la app como pide su política.
@@ -17,4 +19,12 @@ export async function buscarCodigoPostal(lat: number, lon: number): Promise<stri
   } catch {
     return null;
   }
+}
+
+// Búsqueda de direcciones para los autocompletados (socio y admin).
+// Corre en el servidor: OpenStreetMap con respaldo en Georef.
+export async function buscarDireccion(texto: string): Promise<DireccionEncontrada[]> {
+  const t = texto.trim();
+  if (t.length < 5 || t.length > 200) return [];
+  return buscarDirecciones(t);
 }

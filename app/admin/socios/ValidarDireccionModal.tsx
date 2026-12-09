@@ -3,25 +3,17 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, Loader2, MapPin, Search, X } from 'lucide-react';
 import { validarDireccionSocio, validarDireccionPorPunto, type DireccionValidada } from '@/app/actions/socios';
+import { buscarDireccion } from '@/app/actions/geo';
+import type { DireccionEncontrada } from '@/lib/georef';
 import type { Profile } from '@/lib/types/database';
 
-// Respuesta de Georef (apis.datos.gob.ar) para /direcciones
-interface DireccionGeoref {
-  nomenclatura: string;
-  calle: { nombre: string | null };
-  altura: { valor: number | null };
-  localidad_censal: { nombre: string | null };
-  provincia: { nombre: string | null };
-  ubicacion: { lat: number | null; lon: number | null };
-}
-
-// El admin busca la dirección del socio en Georef y la deja validada.
+// El admin busca la dirección del socio (OpenStreetMap / Georef) y la deja validada.
 // Piso e indicaciones no se tocan.
 export function ValidarDireccionModal({ socio, onClose, onValidada }: {
   socio: Profile; onClose: () => void; onValidada: (d: Partial<Profile>) => void;
 }) {
   const [query, setQuery] = useState([socio.direccion, socio.localidad].filter(Boolean).join(', '));
-  const [opciones, setOpciones] = useState<DireccionGeoref[]>([]);
+  const [opciones, setOpciones] = useState<DireccionEncontrada[]>([]);
   const [buscando, setBuscando] = useState(false);
   const [guardando, setGuardando] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,27 +36,22 @@ export function ValidarDireccionModal({ socio, onClose, onValidada }: {
     const id = setTimeout(async () => {
       setBuscando(true);
       try {
-        const res = await fetch(`https://apis.datos.gob.ar/georef/api/direcciones?direccion=${encodeURIComponent(texto)}&max=8&campos=estandar`);
-        setOpciones(((await res.json()).direcciones ?? []) as DireccionGeoref[]);
+        setOpciones(await buscarDireccion(texto));
       } catch {
         setOpciones([]);
       } finally {
         setBuscando(false);
       }
-    }, 450);
+    }, 700);
     return () => clearTimeout(id);
   }, [query]);
 
-  const elegir = async (d: DireccionGeoref) => {
-    if (d.ubicacion?.lat == null || d.ubicacion?.lon == null) { setError('Esa opción no tiene coordenadas: elegí otra'); return; }
+  const elegir = async (d: DireccionEncontrada) => {
     const datos: DireccionValidada = {
-      direccion: [d.calle?.nombre, d.altura?.valor].filter(Boolean).join(' ') || d.nomenclatura,
-      localidad: d.localidad_censal?.nombre ?? '',
-      provincia: d.provincia?.nombre ?? '',
-      normalizada: d.nomenclatura,
-      lat: d.ubicacion.lat, lon: d.ubicacion.lon,
+      direccion: d.direccion, localidad: d.localidad, provincia: d.provincia,
+      normalizada: d.etiqueta, lat: d.lat, lon: d.lon, codigoPostal: d.codigoPostal,
     };
-    setGuardando(d.nomenclatura); setError(null);
+    setGuardando(d.etiqueta); setError(null);
     const r = await validarDireccionSocio(socio.id, datos);
     setGuardando(null);
     if (!r.ok) { setError(r.error); return; }
@@ -93,10 +80,10 @@ export function ValidarDireccionModal({ socio, onClose, onValidada }: {
           {opciones.length === 0
             ? <p className="px-4 py-3 text-xs text-muted-foreground">{query.trim().length < 5 ? 'Escribí al menos 5 letras.' : buscando ? 'Buscando…' : 'Sin resultados. Probá con calle, número y localidad.'}</p>
             : opciones.map(d => (
-              <button key={d.nomenclatura} onClick={() => elegir(d)} disabled={Boolean(guardando)}
+              <button key={d.etiqueta} onClick={() => elegir(d)} disabled={Boolean(guardando)}
                 className="w-full text-left px-4 py-2.5 text-sm text-foreground hover:bg-club-verde-claro/25 transition-colors flex items-center gap-2 disabled:opacity-50">
-                {guardando === d.nomenclatura && <Loader2 className="w-3.5 h-3.5 animate-spin text-club-dorado shrink-0" />}
-                {d.nomenclatura}
+                {guardando === d.etiqueta && <Loader2 className="w-3.5 h-3.5 animate-spin text-club-dorado shrink-0" />}
+                {d.etiqueta}
               </button>
             ))}
         </div>

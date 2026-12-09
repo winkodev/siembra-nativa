@@ -3,19 +3,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { MapPin, Loader2, CheckCircle2, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { buscarCodigoPostal } from '@/app/actions/geo';
+import { buscarCodigoPostal, buscarDireccion } from '@/app/actions/geo';
+import type { DireccionEncontrada } from '@/lib/georef';
 import type { Profile } from '@/lib/types/database';
-
-// Respuesta de la API Georef (apis.datos.gob.ar) para /direcciones
-interface DireccionGeoref {
-  nomenclatura: string;
-  calle: { nombre: string | null };
-  altura: { valor: number | null };
-  piso: string | null;
-  localidad_censal: { nombre: string | null };
-  provincia: { nombre: string | null };
-  ubicacion: { lat: number | null; lon: number | null };
-}
 
 interface Seleccion {
   direccion: string;
@@ -26,11 +16,11 @@ interface Seleccion {
   lon: number | null;
 }
 
-// Autocompletado de direcciones contra Georef (Estado argentino).
-// Es gratuito, no requiere API key y no comparte datos con privados.
+// Autocompletado de direcciones: OpenStreetMap con respaldo en Georef (Estado).
+// Gratuito y sin API key; la búsqueda corre en el servidor.
 export function DireccionAutocomplete({ profile }: { profile: Profile }) {
   const [query, setQuery]         = useState(profile.direccion ?? '');
-  const [opciones, setOpciones]   = useState<DireccionGeoref[]>([]);
+  const [opciones, setOpciones]   = useState<DireccionEncontrada[]>([]);
   const [buscando, setBuscando]   = useState(false);
   const [abierto, setAbierto]     = useState(false);
   const [sel, setSel]             = useState<Seleccion | null>(
@@ -65,38 +55,31 @@ export function DireccionAutocomplete({ profile }: { profile: Profile }) {
     const id = setTimeout(async () => {
       setBuscando(true);
       try {
-        const url = `https://apis.datos.gob.ar/georef/api/direcciones?direccion=${encodeURIComponent(texto)}&max=6&campos=estandar`;
-        const res = await fetch(url);
-        const json = await res.json();
-        setOpciones(json.direcciones ?? []);
+        setOpciones(await buscarDireccion(texto));
         setAbierto(true);
       } catch {
         setOpciones([]);
       } finally {
         setBuscando(false);
       }
-    }, 450);
+    }, 700);
 
     return () => clearTimeout(id);
   }, [query, sel]);
 
-  const elegir = async (d: DireccionGeoref) => {
-    const calle = [d.calle?.nombre, d.altura?.valor].filter(Boolean).join(' ');
+  const elegir = async (d: DireccionEncontrada) => {
     const nueva: Seleccion = {
-      direccion:  calle || d.nomenclatura,
-      localidad:  d.localidad_censal?.nombre ?? '',
-      provincia:  d.provincia?.nombre ?? '',
-      normalizada: d.nomenclatura,
-      lat: d.ubicacion?.lat ?? null,
-      lon: d.ubicacion?.lon ?? null,
+      direccion: d.direccion, localidad: d.localidad, provincia: d.provincia,
+      normalizada: d.etiqueta, lat: d.lat, lon: d.lon,
     };
     setSel(nueva);
     setQuery(nueva.direccion);
     setAbierto(false);
     setOpciones([]);
 
-    // Georef no trae el CP: se completa por coordenadas (editable)
-    if (nueva.lat != null && nueva.lon != null) {
+    // CP: si la búsqueda lo trajo se usa; si no, se busca por coordenadas (editable)
+    if (d.codigoPostal) setCp(d.codigoPostal);
+    else if (nueva.lat != null && nueva.lon != null) {
       setBuscandoCp(true);
       const postal = await buscarCodigoPostal(nueva.lat, nueva.lon);
       if (postal) setCp(postal);
@@ -142,7 +125,7 @@ export function DireccionAutocomplete({ profile }: { profile: Profile }) {
                   onClick={() => elegir(d)}
                   className="w-full text-left px-4 py-2.5 hover:bg-club-verde-claro/25 transition-colors border-b border-club-verde-claro/15 last:border-0"
                 >
-                  <span className="block text-sm text-foreground">{d.nomenclatura}</span>
+                  <span className="block text-sm text-foreground">{d.etiqueta}</span>
                 </button>
               </li>
             ))}
