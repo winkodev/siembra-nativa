@@ -375,6 +375,19 @@ export async function marcarLibroActas(socioId: string, inscripto: boolean): Pro
   return { ok: true, data: undefined };
 }
 
+// Admin: exceptúa al socio del comprobante obligatorio (pide sin adjuntarlo)
+export async function marcarSinComprobante(socioId: string, exceptuado: boolean): Promise<ActionResponse> {
+  const adminId = await verificarAdmin();
+  if (!adminId) return { ok: false, error: 'No autorizado' };
+
+  const { error } = await createServiceClient().from('profiles').update({ sin_comprobante: exceptuado }).eq('id', socioId);
+  if (error) return { ok: false, error: 'Error al guardar. ¿Se ejecutó comprobante-excepcion.sql?' };
+
+  await registrarAccion(createClient(), exceptuado ? 'sin_comprobante_si' : 'sin_comprobante_no', 'socios', undefined, socioId);
+  revalidatePath('/admin/socios');
+  return { ok: true, data: undefined };
+}
+
 // Admin: habilita o deshabilita la tienda a mano, sin depender del REPROCANN.
 // Sirve para excepciones (socio sin certificado cargado todavía). El estado
 // REPROCANN no se toca: si después se aprueba/rechaza o vence, el automático manda.

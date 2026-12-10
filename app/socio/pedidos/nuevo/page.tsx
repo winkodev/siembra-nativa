@@ -44,7 +44,10 @@ export default function NuevoPedidoPage() {
   const [anticipacionHoras, setAnticipacionHoras] = useState(48);
   const [direccion, setDireccion] = useState<string | null>(null);
   const [direccionOk, setDireccionOk] = useState(false);
-  const [comprobanteObligatorio, setComprobanteObligatorio] = useState(false);
+  const [obligatorioClub, setComprobanteObligatorio] = useState(false);
+  // Socio exceptuado por un admin: pide sin comprobante aunque el club lo exija
+  const [exceptuado, setExceptuado] = useState(false);
+  const comprobanteObligatorio = obligatorioClub && !exceptuado;
   const [comprobante, setComprobante] = useState<File | null>(null);
   const [costoEnvio, setCostoEnvio] = useState(0);
   const [gratisDesde, setGratisDesde] = useState(0);
@@ -103,6 +106,9 @@ export default function NuevoPedidoPage() {
         p?.localidad, p?.provincia, p?.codigo_postal,
       ].filter(Boolean).join(', ');
       setDireccion(dir || null);
+      // Aparte: si la columna todavía no existe, no rompe la dirección
+      const { data: e } = await supabase.from('profiles').select('sin_comprobante').eq('id', user.id).single();
+      setExceptuado(Boolean(e?.sin_comprobante));
     });
   }, []);
 

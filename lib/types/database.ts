@@ -55,6 +55,7 @@ export interface Profile {
   notas_admin: string | null;
   compra_habilitada: boolean;
   libro_actas: boolean;          // inscripto en el libro de actas (lo marca un admin)
+  sin_comprobante: boolean;      // exceptuado del comprobante obligatorio (lo marca un admin)
 
   created_at: string;
   updated_at: string;
@@ -549,6 +550,8 @@ export interface Database {
         Relationships: [];
       };
       // Pagos, retiros y aplicaciones se escriben solo por RPC
+      personal_aguinaldo_ajustes: { Row: PersonalAguinaldoAjuste; Insert: Partial<PersonalAguinaldoAjuste> & { personal_id: string; periodo: string; monto: number }; Update: Partial<PersonalAguinaldoAjuste>; Relationships: [] };
+      finanzas_config: { Row: FinanzasConfig; Insert: Partial<FinanzasConfig>; Update: Partial<FinanzasConfig>; Relationships: [] };
       personal_pagos: { Row: PersonalPago; Insert: Partial<PersonalPago>; Update: Partial<PersonalPago>; Relationships: [] };
       personal_retiros: { Row: PersonalRetiro; Insert: Partial<PersonalRetiro>; Update: Partial<PersonalRetiro>; Relationships: [] };
       personal_retiro_aplicaciones: {
@@ -849,9 +852,19 @@ export interface Personal {
   cargo: string | null;
   fecha_ingreso: string;
   activo: boolean;
+  cobra_aguinaldo: boolean;
   created_by: string | null;
   created_at: string;
 }
+// Importe de aguinaldo puesto a mano para un semestre (0 = no se paga)
+export interface PersonalAguinaldoAjuste {
+  personal_id: string;
+  periodo: string;             // 1 de junio o 1 de diciembre
+  monto: number;
+  updated_at: string;
+}
+export type ReservaAguinaldo = 'gradual' | 'entero' | 'no';
+export interface FinanzasConfig { id: boolean; aguinaldo_reserva: ReservaAguinaldo }
 export interface PersonalSueldo {
   id: string;
   personal_id: string;

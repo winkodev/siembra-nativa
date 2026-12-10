@@ -3,7 +3,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { registrarAccion } from '@/lib/audit';
-import type { ActionResponse, TipoPersonal, TipoPagoPersonal } from '@/lib/types/database';
+import type { ActionResponse, TipoPersonal, TipoPagoPersonal, ReservaAguinaldo } from '@/lib/types/database';
 
 // Personal y objetivos son solo del superadmin (la RLS y las funciones también lo exigen)
 async function superadmin() {
@@ -212,5 +212,36 @@ export async function cambiarReponer(geneticaId: string, reponer: boolean): Prom
   await registrarAccion(s.supabase, 'objetivo_genetica', 'geneticas', { genetica_id: geneticaId, reponer });
   revalidatePath('/admin/finanzas/objetivos');
   revalidatePath('/admin/dashboard');
+  return { ok: true, data: undefined };
+}
+
+// Aguinaldo: cómo se reserva en Objetivos
+export async function guardarReservaAguinaldo(reserva: ReservaAguinaldo): Promise<ActionResponse> {
+  const s = await superadmin();
+  if (!s) return NO_AUTORIZADO;
+  if (!['gradual', 'entero', 'no'].includes(reserva)) return { ok: false, error: 'Opción inválida' };
+  const { error } = await s.supabase.from('finanzas_config').upsert({ id: true, aguinaldo_reserva: reserva });
+  if (error) return { ok: false, error: 'Error al guardar. ¿Se ejecutó aguinaldo-config.sql?' };
+  await registrarAccion(s.supabase, 'aguinaldo_config', 'personal', { reserva });
+  refrescar();
+  return { ok: true, data: undefined };
+}
+
+// Aguinaldo de una persona: si cobra y, para un semestre, el importe a mano (null = el sugerido; 0 = no se paga)
+export async function guardarAguinaldoPersona(personalId: string, periodo: string, cobra: boolean, monto: number | null): Promise<ActionResponse> {
+  const s = await superadmin();
+  if (!s) return NO_AUTORIZADO;
+  if (!/^\d{4}-(06|12)-01$/.test(periodo)) return { ok: false, error: 'Semestre inválido' };
+  if (monto != null && !(isFinite(monto) && monto >= 0)) return { ok: false, error: 'Importe inválido' };
+
+  const { error } = await s.supabase.from('personal').update({ cobra_aguinaldo: cobra }).eq('id', personalId);
+  if (error) return { ok: false, error: 'Error al guardar. ¿Se ejecutó aguinaldo-config.sql?' };
+  const { error: e2 } = monto == null
+    ? await s.supabase.from('personal_aguinaldo_ajustes').delete().eq('personal_id', personalId).eq('periodo', periodo)
+    : await s.supabase.from('personal_aguinaldo_ajustes').upsert({ personal_id: personalId, periodo, monto, updated_at: new Date().toISOString() });
+  if (e2) return { ok: false, error: 'Error al guardar el importe' };
+
+  await registrarAccion(s.supabase, 'aguinaldo_config', 'personal', { personal_id: personalId, periodo, cobra, monto });
+  refrescar();
   return { ok: true, data: undefined };
 }

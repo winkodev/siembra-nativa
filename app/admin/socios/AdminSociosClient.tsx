@@ -26,12 +26,13 @@ import {
   actualizarVencimientoReprocann,
   leerVencimientoCertificado,
   marcarLibroActas,
+  marcarSinComprobante,
   guardarFranjasSocio,
 } from '@/app/actions/socios';
 import { ValidarDireccionModal } from './ValidarDireccionModal';
 import { crearUsuario, cambiarPasswordAdmin, regenerarPasswordTemporal, cambiarRolUsuario, eliminarUsuario, editarCuentaUsuario, type ModoAlta } from '@/app/actions/usuarios';
 
-type LoadingKey = `reprocann-${string}` | `estado-${string}` | `tienda-${string}` | `notas-${string}` | `cert-${string}` | `rol-${string}` | `libro-${string}`;
+type LoadingKey = `reprocann-${string}` | `estado-${string}` | `tienda-${string}` | `notas-${string}` | `cert-${string}` | `rol-${string}` | `libro-${string}` | `comprob-${string}`;
 
 // Tipos de nota del log interno
 const TIPO_NOTA: Record<TipoNotaSocio, { label: string; color: string }> = {
@@ -329,6 +330,16 @@ function SocioDrawer({
     await run(`libro-${socio.id}`, async () => {
       const res = await marcarLibroActas(socio.id, inscripto);
       if (res.ok) setSocio(s => ({ ...s, libro_actas: inscripto }));
+      return res;
+    });
+  }
+
+  // Excepción al comprobante obligatorio: se marca a mano
+  async function handleToggleComprobante() {
+    const exceptuado = !socio.sin_comprobante;
+    await run(`comprob-${socio.id}`, async () => {
+      const res = await marcarSinComprobante(socio.id, exceptuado);
+      if (res.ok) setSocio(s => ({ ...s, sin_comprobante: exceptuado }));
       return res;
     });
   }
@@ -660,6 +671,16 @@ function SocioDrawer({
                 <input type="checkbox" checked={Boolean(socio.libro_actas)} disabled={busy(`libro-${socio.id}`)} onChange={handleToggleLibro} />
                 <span className={socio.libro_actas ? 'text-green-400' : 'text-muted-foreground'}>{socio.libro_actas ? 'Inscripto' : 'No inscripto'}</span>
                 {busy(`libro-${socio.id}`) && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
+              </label>
+            </div>
+
+            {/* Comprobante: excepción manual al obligatorio */}
+            <div className="rounded-xl bg-white/5 p-3 space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">Comprobante</p>
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer" title="Si el club exige comprobante, este socio puede pedir sin adjuntarlo">
+                <input type="checkbox" checked={Boolean(socio.sin_comprobante)} disabled={busy(`comprob-${socio.id}`)} onChange={handleToggleComprobante} />
+                <span className={socio.sin_comprobante ? 'text-amber-300' : 'text-muted-foreground'}>Sin comprobante obligatorio</span>
+                {busy(`comprob-${socio.id}`) && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
               </label>
             </div>
           </section>

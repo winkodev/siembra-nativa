@@ -50,6 +50,8 @@ export function GestionClient({ tareas, deudas, errorMsg }: Props) {
   const [modal, setModal] = useState<{ tarea?: Tarea } | null>(null);
   const [confirmar, setConfirmar] = useState<Tarea | null>(null);
   const [verHechas, setVerHechas] = useState(false);
+  // Próximas arranca cerrada para no marcar por error una tarea de otro mes
+  const [verProximas, setVerProximas] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ocupada, setOcupada] = useState<string | null>(null);
   const hoy = hoyISO();
@@ -63,6 +65,8 @@ export function GestionClient({ tareas, deudas, errorMsg }: Props) {
   }, [pendientes, hoy]);
 
   const completar = (t: Tarea) => {
+    // Antes de tiempo (más de una semana): se confirma
+    if (bloqueDe(t, hoy) === 'proximas' && !window.confirm(`"${t.titulo}" vence el ${formatFecha(t.vence_at, "d 'de' MMMM")}. ¿Marcarla hecha igual?`)) return;
     setOcupada(t.id); setError(null);
     startTransition(async () => {
       const r = await completarTarea(t.id);
@@ -130,17 +134,28 @@ export function GestionClient({ tareas, deudas, errorMsg }: Props) {
         </motion.div>
       )}
 
-      {BLOQUES.map(b => porBloque[b.k].length > 0 && (
-        <motion.div key={b.k} variants={fadeUp} className={cn('glass-card overflow-hidden border-l-2', b.borde)}>
-          <div className="px-4 py-2.5 border-b border-club-verde-claro/15 flex items-center justify-between">
-            <p className={cn('text-xs font-semibold uppercase tracking-widest', b.color)}>{b.label}</p>
-            <span className="text-xs text-muted-foreground">{porBloque[b.k].length}</span>
-          </div>
-          <div className="divide-y divide-club-verde-claro/10">
-            {porBloque[b.k].map(t => <Fila key={t.id} t={t} />)}
-          </div>
-        </motion.div>
-      ))}
+      {BLOQUES.map(b => {
+        if (porBloque[b.k].length === 0) return null;
+        const plegable = b.k === 'proximas';
+        const abierto = !plegable || verProximas;
+        return (
+          <motion.div key={b.k} variants={fadeUp} className={cn('glass-card overflow-hidden border-l-2', b.borde)}>
+            <button type="button" disabled={!plegable} onClick={() => setVerProximas(v => !v)}
+              className={cn('w-full px-4 py-2.5 flex items-center justify-between text-left', abierto && 'border-b border-club-verde-claro/15')}>
+              <p className={cn('text-xs font-semibold uppercase tracking-widest', b.color)}>{b.label}</p>
+              <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                {porBloque[b.k].length}
+                {plegable && <ChevronDown className={cn('w-4 h-4 transition-transform', abierto && 'rotate-180')} />}
+              </span>
+            </button>
+            {abierto && (
+              <div className="divide-y divide-club-verde-claro/10">
+                {porBloque[b.k].map(t => <Fila key={t.id} t={t} />)}
+              </div>
+            )}
+          </motion.div>
+        );
+      })}
 
       {hechas.length > 0 && (
         <motion.div variants={fadeUp} className="glass-card overflow-hidden">

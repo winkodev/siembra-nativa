@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, ReposicionGenetica, TesSaldo, Moneda } from '@/lib/types/database';
+import type { Database, ReposicionGenetica, TesSaldo, Moneda, ReservaAguinaldo } from '@/lib/types/database';
 import { cargarPersonal } from '@/lib/personal-datos';
 import { obtenerCotizaciones } from '@/lib/dolar';
-import { aguinaldoSugerido, etiquetaPeriodo, hoyAR, liquidacion, primerDia, retirosPendientes, semestreDe } from '@/lib/personal';
+import { aguinaldoAjustado, aguinaldoSugerido, etiquetaPeriodo, hoyAR, liquidacion, primerDia, retirosPendientes, semestreDe } from '@/lib/personal';
 
 interface Grupo { total: number; detalle: { nombre: string; monto: number }[] }
 
@@ -14,6 +14,12 @@ export interface Objetivos {
   reponer: number;
   sueldos: { total: number; detalle: { nombre: string; monto: number }[] };
   aguinaldo: { total: number; detalle: { nombre: string; monto: number }[] };
+  // Configuración del aguinaldo (modal de Objetivos)
+  aguinaldoConfig: {
+    reserva: ReservaAguinaldo;
+    periodo: string;   // semestre actual (1 de junio o de diciembre)
+    personas: { id: string; nombre: string; cobra: boolean; sugerido: number; ajuste: number | null; pagado: number }[];
+  };
   fijos: { total: number; detalle: { nombre: string; monto: number }[] };
   necesario: number;
   confirmado: number;   // pesos en las cuentas (sin los pedidos pendientes)
@@ -32,7 +38,7 @@ export async function cargarObjetivos(supabase: SupabaseClient<Database>): Promi
   const proxMes = new Date(Date.UTC(anio, nMes, 1)).toISOString().slice(0, 10);
   const hasta = new Date(Date.UTC(anio, nMes + 1, 0)).toISOString().slice(0, 10);
 
-  const [{ data: repo, error }, personal, { data: saldos }, { data: pend }, { data: deudas }, { data: pagosDeuda }, { data: tareas, error: errorTareas }, cotizaciones] = await Promise.all([
+  const [{ data: repo, error }, personal, { data: saldos }, { data: pend }, { data: deudas }, { data: pagosDeuda }, { data: tareas, error: errorTareas }, cotizaciones, { data: config }] = await Promise.all([
     supabase.rpc('objetivo_reposicion'),
     cargarPersonal(supabase),
     supabase.rpc('tes_saldos'),
@@ -41,7 +47,9 @@ export async function cargarObjetivos(supabase: SupabaseClient<Database>): Promi
     supabase.from('tes_movimientos').select('deuda_id, monto').not('deuda_id', 'is', null),
     supabase.from('tareas').select('titulo, monto, moneda, deuda_id, vence_at').eq('recurrencia', 'mensual').is('hecha_at', null).not('monto', 'is', null).order('vence_at'),
     obtenerCotizaciones(),
+    supabase.from('finanzas_config').select('aguinaldo_reserva').maybeSingle(),
   ]);
+  const reserva: ReservaAguinaldo = config?.aguinaldo_reserva ?? 'gradual';
   if (error || errorTareas || !personal) return null;
 
   // Lo comprado en dólares se repone al dólar de hoy; si no hay cotización, al de la compra
@@ -67,12 +75,23 @@ export async function cargarObjetivos(supabase: SupabaseClient<Database>): Promi
       return { nombre: `${p.nombre} · ${etiquetaPeriodo('sueldo', periodo)}`, monto: Math.max(falta - retirosPendientes(p), 0) };
     })
     .filter(d => d.monto > 0);
-  // Aguinaldo: se junta de a poco; entero desde el mes anterior al pago. Menos lo ya pagado.
+  // Aguinaldo según la configuración. gradual: de a poco, entero desde el mes anterior al pago;
+  // entero: todo desde el inicio del semestre; no: no cuenta. Menos lo ya pagado.
   const sem = semestreDe(hoy);
-  const detAguinaldo = empleados.map(p => {
+  const detAguinaldo = reserva === 'no' ? [] : empleados.map(p => {
     const l = liquidacion(p, 'aguinaldo', sem.periodo);
-    return { nombre: p.nombre, monto: Math.max(l.hayPagos ? l.falta : aguinaldoSugerido(p, sem.periodo, sem.periodo <= hasta ? undefined : hoy), 0) };
+    const hastaReserva = reserva === 'entero' || sem.periodo <= hasta ? undefined : hoy;
+    return { nombre: p.nombre, monto: Math.max(l.hayPagos ? l.falta : aguinaldoSugerido(p, sem.periodo, hastaReserva), 0) };
   }).filter(d => d.monto > 0);
+  const aguinaldoConfig = {
+    reserva, periodo: sem.periodo,
+    personas: empleados.map(p => {
+      const l = liquidacion(p, 'aguinaldo', sem.periodo);
+      // Sugerido sin el importe a mano: 50% del mejor sueldo
+      const sinAjuste = aguinaldoSugerido({ ...p, cobra_aguinaldo: true, aguinaldos: [] }, sem.periodo);
+      return { id: p.id, nombre: p.nombre, cobra: p.cobra_aguinaldo !== false, sugerido: sinAjuste, ajuste: aguinaldoAjustado(p, sem.periodo), pagado: l.pagado + l.retiros };
+    }),
+  };
 
   const pagado = new Map<string, number>();
   for (const m of pagosDeuda ?? []) if (m.deuda_id) pagado.set(m.deuda_id, (pagado.get(m.deuda_id) ?? 0) + Number(m.monto));
@@ -97,7 +116,7 @@ export async function cargarObjetivos(supabase: SupabaseClient<Database>): Promi
 
   return {
     reposicion, dolar, reponer,
-    sueldos: grupo(detSueldos), aguinaldo: grupo(detAguinaldo), fijos: grupo(detFijos),
+    sueldos: grupo(detSueldos), aguinaldo: grupo(detAguinaldo), aguinaldoConfig, fijos: grupo(detFijos),
     necesario: reponer + suma(detSueldos) + suma(detAguinaldo) + suma(detFijos),
     confirmado: disponible('ARS'),
     pendientes: {

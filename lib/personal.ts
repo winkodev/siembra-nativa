@@ -1,4 +1,4 @@
-import type { Personal, PersonalSueldo, PersonalPago, PersonalRetiro, TipoPagoPersonal } from '@/lib/types/database';
+import type { Personal, PersonalSueldo, PersonalPago, PersonalRetiro, PersonalAguinaldoAjuste, TipoPagoPersonal } from '@/lib/types/database';
 
 // Cuentas de sueldos, aguinaldo y retiros. Módulo puro: lo usan servidor y cliente.
 
@@ -8,6 +8,7 @@ export type PersonalVista = Personal & {
   sueldos: PersonalSueldo[];   // del más nuevo al más viejo
   pagos: PersonalPago[];       // incluye anulados
   retiros: RetiroVista[];      // incluye anulados
+  aguinaldos: PersonalAguinaldoAjuste[];  // importes puestos a mano por semestre
 };
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -49,9 +50,17 @@ function dias(desde: string, hasta: string): number {
   return Math.max(Math.round((Date.parse(hasta) - Date.parse(desde)) / 86400000) + 1, 0);
 }
 
+// Importe puesto a mano para el semestre (null si no hay)
+export function aguinaldoAjustado(p: PersonalVista, periodo: string): number | null {
+  const a = p.aguinaldos.find(x => x.periodo === periodo);
+  return a ? Number(a.monto) : null;
+}
+
 // 50% del mejor sueldo del semestre, entero aunque no lo haya trabajado completo.
+// Si no cobra aguinaldo: 0. Si hay importe a mano, vale ese.
 // Con `hasta`: la parte que hay que tener reservada a esa fecha.
 export function aguinaldoSugerido(p: PersonalVista, periodo: string, hasta?: string): number {
+  if (p.cobra_aguinaldo === false) return 0;
   const sem = semestreDe(periodo);
   const desde = p.fecha_ingreso > sem.inicio ? p.fecha_ingreso : sem.inicio;
   const tope = hasta && hasta < sem.fin ? hasta : sem.fin;
@@ -60,7 +69,8 @@ export function aguinaldoSugerido(p: PersonalVista, periodo: string, hasta?: str
   // Los meses anteriores al primer sueldo cargado se toman con ese sueldo.
   const mejor = Math.max(0, sueldoEn(p, primerDia(desde)) ?? primerSueldo(p)?.monto ?? 0,
     ...p.sueldos.filter(s => s.desde >= desde && s.desde <= tope).map(s => s.monto));
-  return Math.round((mejor / 2) * (dias(sem.inicio, tope) / dias(sem.inicio, sem.fin)));
+  const total = aguinaldoAjustado(p, sem.periodo) ?? mejor / 2;
+  return Math.round(total * (dias(sem.inicio, tope) / dias(sem.inicio, sem.fin)));
 }
 
 // Estado de un período: base, extras y pagos vigentes, y lo que falta

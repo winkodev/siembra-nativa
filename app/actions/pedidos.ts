@@ -48,11 +48,14 @@ export async function crearPedido(
   }
 
   const config = await getAppConfig();
+  // Socio exceptuado por un admin: no se le exige comprobante
+  const { data: perfil } = await supabase.from('profiles').select('sin_comprobante').eq('id', user.id).single();
+  const obligatorio = config.comprobante_obligatorio && !perfil?.sin_comprobante;
   const archivo = (fdComprobante?.get('comprobante') as File | null) ?? null;
   let comprobantePath: string | null = null;
-  if (config.comprobante_obligatorio || (archivo && archivo.size > 0)) {
+  if (obligatorio || (archivo && archivo.size > 0)) {
     const invalido = validarComprobante(archivo);
-    if (invalido && config.comprobante_obligatorio) return { ok: false, error: invalido };
+    if (invalido && obligatorio) return { ok: false, error: invalido };
     if (!invalido && archivo) {
       const ext  = archivo.name.split('.').pop() ?? 'jpg';
       const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
@@ -197,7 +200,11 @@ export async function cambiarEstadoPedido(
   if (nuevoEstado === 'aprobado') {
     const config = await getAppConfig();
     // Los pedidos manuales se cobran en mano: alcanza con el check "Comprobante chequeado"
-    if (config.comprobante_obligatorio && !pedido.comprobante_path && !pedido.manual) {
+    // Los socios exceptuados tampoco necesitan comprobante
+    const { data: socio } = config.comprobante_obligatorio && !pedido.comprobante_path && !pedido.manual
+      ? await supabase.from('profiles').select('sin_comprobante').eq('id', pedido.socio_id).single()
+      : { data: null };
+    if (config.comprobante_obligatorio && !pedido.comprobante_path && !pedido.manual && !socio?.sin_comprobante) {
       return { ok: false, error: 'No se puede aprobar: el socio todavía no cargó el comprobante de pago.' };
     }
   }

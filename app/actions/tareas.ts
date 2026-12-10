@@ -124,8 +124,15 @@ export async function completarTarea(id: string): Promise<ActionResponse<{ sigui
 export async function reabrirTarea(id: string): Promise<ActionResponse> {
   const s = await superadmin();
   if (!s) return NO_AUTORIZADO;
+  const { data: t } = await s.supabase.from('tareas').select('titulo, serie_id, vence_at').eq('id', id).single();
+  if (!t) return { ok: false, error: 'Tarea no encontrada' };
   const { error } = await s.supabase.from('tareas').update({ hecha_at: null }).eq('id', id);
   if (error) return { ok: false, error: 'Error al reabrir la tarea' };
+  // Si era repetitiva, se borra la ocurrencia siguiente que se creó al marcarla (sigue pendiente)
+  if (t.serie_id) {
+    await s.supabase.from('tareas').delete().eq('serie_id', t.serie_id).is('hecha_at', null).gt('vence_at', t.vence_at);
+  }
+  await registrarAccion(s.supabase, 'tarea_reabrir', 'gestion', { titulo: t.titulo, vence_at: t.vence_at });
   revalidatePath('/admin/gestion');
   revalidatePath('/admin/dashboard');
   revalidatePath('/admin/finanzas/objetivos');

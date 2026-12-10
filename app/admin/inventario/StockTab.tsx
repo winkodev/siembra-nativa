@@ -186,7 +186,7 @@ function StockModal({ stockItem, geneticas, ubicaciones, loteSugerido, onClose }
                   <span className="text-club-dorado font-semibold">
                     {moneda === 'USD' ? `US$ ${total.toLocaleString('es-AR', { maximumFractionDigits: 2 })}` : formatPrecio(total)}
                   </span>
-                  {isEdit && stockItem.proveedor ? `, comprado a ${stockItem.proveedor}` : ''}. Lo que se vende de este lote suma a Reponer stock en Objetivos.
+                  {isEdit && stockItem.proveedor ? `, comprado a ${stockItem.proveedor}` : ''}. Lo que se vende de este lote suma a "Guardar para reponer stock" en Objetivos.
                 </p>
               )}
             </div>
