@@ -162,7 +162,9 @@ export async function marcarCuponVisto(cuponId: string): Promise<ActionResponse>
 // todos con el mismo lote_id. Cada uno sigue siendo personal y de un uso.
 // ------------------------------------------------------------
 
-export type DestinatariosLote = 'activos' | 'tienda' | 'reprocann';
+// Socios activos. "Sin pedidos" incluye a los que todavía no tienen la tienda habilitada
+// (el cupón los espera); el resto, solo con tienda habilitada
+export type DestinatariosLote = 'tienda' | 'sin_pedidos' | 'cinco' | 'mas_diez';
 
 export interface NuevoCuponMasivo extends Omit<NuevoCupon, 'socio_id'> {
   destinatarios: DestinatariosLote;
@@ -206,13 +208,25 @@ export async function crearCuponMasivo(input: NuevoCuponMasivo): Promise<ActionR
     base.cantidad = Math.max(1, Math.floor(input.cantidad ?? 1));
   }
 
-  // Destinatarios: socios activos, y según el filtro con tienda o REPROCANN aprobado
+  // Destinatarios: socios activos filtrados por pedidos hechos (sin cancelados)
   const service = createServiceClient();
-  let q = service.from('profiles').select('id').eq('rol', 'socio').eq('estado', 'activo');
-  if (input.destinatarios === 'tienda')    q = q.eq('compra_habilitada', true);
-  if (input.destinatarios === 'reprocann') q = q.eq('reprocann_estado', 'aprobado');
-  const { data: socios, error: errSocios } = await q;
-  if (errSocios) return { ok: false, error: 'Error al buscar los socios' };
+  const [{ data: activos, error: errSocios }, { data: pedidos, error: errPedidos }] = await Promise.all([
+    service.from('profiles').select('id, compra_habilitada').eq('rol', 'socio').eq('estado', 'activo'),
+    service.from('pedidos').select('socio_id').neq('estado', 'cancelado').not('socio_id', 'is', null),
+  ]);
+  if (errSocios || errPedidos) return { ok: false, error: 'Error al buscar los socios' };
+  const cantidad = new Map<string, number>();
+  for (const p of pedidos ?? []) if (p.socio_id) cantidad.set(p.socio_id, (cantidad.get(p.socio_id) ?? 0) + 1);
+  const socios = (activos ?? []).filter(s => {
+    const n = cantidad.get(s.id) ?? 0;
+    if (input.destinatarios === 'sin_pedidos') return n === 0;
+    if (!s.compra_habilitada) return false;
+    switch (input.destinatarios) {
+      case 'cinco':       return n >= 5;
+      case 'mas_diez':    return n > 10;
+      default:            return true;
+    }
+  });
   if (!socios || socios.length === 0) return { ok: false, error: 'No hay socios que cumplan el criterio' };
 
   const loteId = crypto.randomUUID();

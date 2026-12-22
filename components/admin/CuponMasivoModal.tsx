@@ -8,9 +8,10 @@ import { CuponForm, type DatosCuponForm } from './CuponForm';
 import { cn, formatFecha } from '@/lib/utils';
 
 const DESTINATARIOS: { value: DestinatariosLote; label: string; desc: string }[] = [
-  { value: 'activos',   label: 'Todos los socios activos', desc: 'Cualquier socio con la cuenta activa' },
-  { value: 'tienda',    label: 'Con tienda habilitada',    desc: 'Solo los que ya pueden hacer pedidos' },
-  { value: 'reprocann', label: 'Con REPROCANN aprobado',   desc: 'Solo los que tienen el certificado aprobado' },
+  { value: 'tienda',      label: 'Todos los socios activos con tienda habilitada', desc: 'Los que ya pueden hacer pedidos' },
+  { value: 'sin_pedidos', label: 'Sin pedidos hechos',  desc: 'Todos los activos que todavía no pidieron, tengan o no la tienda habilitada' },
+  { value: 'cinco',       label: 'Con 5 pedidos',       desc: 'Con tienda habilitada, 5 pedidos o más' },
+  { value: 'mas_diez',    label: 'Más de 10 pedidos',   desc: 'Con tienda habilitada, 11 pedidos o más' },
 ];
 
 // Etiqueta corta del beneficio de un lote
@@ -27,7 +28,7 @@ function labelLote(l: LoteCupones): string {
 // permite anular los que no se usaron de lotes anteriores.
 export function CuponMasivoModal({ onClose }: { onClose: () => void }) {
   const [datos, setDatos]       = useState<DatosCuponForm | null>(null);
-  const [destinatarios, setDestinatarios] = useState<DestinatariosLote>('activos');
+  const [destinatarios, setDestinatarios] = useState<DestinatariosLote>('tienda');
   const [pending, setPending]   = useState(false);
   const [error, setError]       = useState<string | null>(null);
   const [exito, setExito]       = useState<number | null>(null);
